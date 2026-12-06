@@ -7,9 +7,18 @@ import {
   StyleSheet,
 } from "react-native";
 
+import {
+  palette,
+  type,
+  space,
+  radius,
+  touch,
+} from "../../../../theme/theme";
+
 type Props = {
   title: string;
   subtitle?: string;
+  icon?: string;
   attempts?: number;
   maxAttempts?: number;
   onListen?: () => void;
@@ -18,25 +27,42 @@ type Props = {
 export default function ActivityHeader({
   title,
   subtitle,
+  icon,
   attempts,
   maxAttempts,
   onListen,
 }: Props) {
   return (
-    <View style={styles.row}>
+    <View style={styles.container}>
+      {icon ? (
+        <View style={styles.iconBox}>
+          <Text style={styles.icon}>{icon}</Text>
+        </View>
+      ) : null}
+
       <View style={styles.copy}>
         {subtitle ? (
-          <Text style={styles.subtitle}>{subtitle}</Text>
+          <Text style={styles.subtitle}>
+            {subtitle}
+          </Text>
         ) : null}
 
-        <Text style={styles.title}>{title}</Text>
+        <Text
+          accessibilityRole="header"
+          style={styles.title}
+        >
+          {title}
+        </Text>
       </View>
 
       {attempts !== undefined &&
       maxAttempts !== undefined ? (
         <View style={styles.badge}>
-          <Text style={styles.label}>চেষ্টা</Text>
-          <Text style={styles.value}>
+          <Text style={styles.badgeLabel}>
+            চেষ্টা
+          </Text>
+
+          <Text style={styles.badgeValue}>
             {Math.min(attempts + 1, maxAttempts)}
             /{maxAttempts}
           </Text>
@@ -48,7 +74,10 @@ export default function ActivityHeader({
           accessibilityRole="button"
           accessibilityLabel="নির্দেশনা শুনি"
           onPress={onListen}
-          style={styles.listen}
+          style={({ pressed }) => [
+            styles.listenButton,
+            pressed && styles.pressed,
+          ]}
         >
           <Text style={styles.icon}>🔊</Text>
         </Pressable>
@@ -58,52 +87,74 @@ export default function ActivityHeader({
 }
 
 const styles = StyleSheet.create({
-  row: {
+  container: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: space.md,
   },
+
+  iconBox: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.brandSoft,
+  },
+
+  icon: {
+    fontSize: type.title,
+  },
+
   copy: {
     flex: 1,
   },
+
   subtitle: {
-    fontSize: 10,
-    fontWeight: "900",
-    color: "#8A8190",
+    fontSize: type.small,
+    fontWeight: "700",
+    color: palette.inkSoft,
   },
+
   title: {
-    marginTop: 3,
-    fontSize: 21,
-    lineHeight: 29,
+    marginTop: space.xs,
+    fontSize: type.title,
     fontWeight: "900",
-    color: "#28222B",
+    color: palette.ink,
   },
+
   badge: {
     minWidth: 58,
-    padding: 8,
-    borderRadius: 14,
+    padding: space.sm,
     alignItems: "center",
-    backgroundColor: "#F2ECFF",
+    borderRadius: radius.md,
+    backgroundColor: palette.brandSoft,
   },
-  label: {
-    fontSize: 10,
+
+  badgeLabel: {
+    fontSize: type.caption,
+    fontWeight: "700",
+    color: palette.brandDark,
+  },
+
+  badgeValue: {
+    fontSize: type.body,
     fontWeight: "900",
-    color: "#897D92",
+    color: palette.brandDark,
   },
-  value: {
-    fontSize: 12,
-    fontWeight: "900",
-    color: "#7653BD",
-  },
-  listen: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+
+  listenButton: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#EAF5FF",
+    backgroundColor: palette.infoSoft,
   },
-  icon: {
-    fontSize: 20,
+
+  pressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.96 }],
   },
 });
