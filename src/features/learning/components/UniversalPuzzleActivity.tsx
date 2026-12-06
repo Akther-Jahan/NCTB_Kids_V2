@@ -17,6 +17,7 @@ import {
   clampMaxAttempts,
   type ActivityAttemptResult,
 } from "../types/attemptPolicy";
+import { normalizeDigits } from "../../../utils/normalizeDigits";
 
 const NUMERIC_MODES = new Set([
   "numeric_answer",
@@ -55,10 +56,10 @@ function answersMatch(
   if (!input || candidates.length === 0) return false;
 
   if (NUMERIC_MODES.has(mode)) {
-    const inputNumber = Number(input);
+    const inputNumber = Number(normalizeDigits(input));
     if (Number.isFinite(inputNumber)) {
       return candidates.some((candidate) => {
-        const candidateNumber = Number(candidate);
+        const candidateNumber = Number(normalizeDigits(candidate));
         return (
           Number.isFinite(candidateNumber) && candidateNumber === inputNumber
         );
