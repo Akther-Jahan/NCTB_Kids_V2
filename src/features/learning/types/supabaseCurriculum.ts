@@ -320,3 +320,17 @@ export type SupabaseCurriculumChapter = {
   lesson_activities: SupabaseLessonActivity[];
   quiz_questions: SupabaseQuizQuestion[];
 };
+
+export interface PuzzleElement {
+  id: string;
+  value: string;         // বর্ণ, সংখ্যা বা ছবির পাথ
+  correctIndex: number;  // সঠিক পজিশন ইনডেক্স
+}
+
+export interface GameActivityPayload {
+  instructionText: string;
+  rewardPoints: number;
+  gridSize?: number;
+  elements: PuzzleElement[];
+}
+

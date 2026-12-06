@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -12,6 +11,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import Button from "../../../components/ui/Button";
+import ConfirmSheet from "../../../components/ui/ConfirmSheet";
+import MimiHint from "../../../components/ui/MimiHint";
+import ProgressBar from "../../../components/ui/ProgressBar";
+import { palette } from "../../../theme/theme";
+import { feedback } from "../../../utils/feedback";
 import { isSupabaseConfigured } from "../../../config/supabase";
 import type { ScreenProps } from "../../../navigation/routes";
 import { useGamificationStore } from "../../gamification/store/gamificationStore";
@@ -117,7 +122,15 @@ function activityInstruction(activity: Activity) {
     case "quiz":
       return activity.question;
     case "universal_puzzle":
-      return activity.voiceText || activity.prompt || activity.expression || activity.pattern || activity.sequenceText || activity.statement || "Puzzle";
+      return (
+        activity.voiceText ||
+        activity.prompt ||
+        activity.expression ||
+        activity.pattern ||
+        activity.sequenceText ||
+        activity.statement ||
+        "Puzzle"
+      );
     default:
       return activity.prompt;
   }
@@ -188,7 +201,10 @@ function activityLabel(activity: Activity) {
   }
 }
 
-export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<"Lesson">) {
+export default function LessonPlayerScreenV2({
+  navigation,
+  route,
+}: ScreenProps<"Lesson">) {
   const chapterId = route.params.chapterId;
   const retryIncomplete = route.params.retryIncomplete === true;
   const { width } = useWindowDimensions();
@@ -198,7 +214,9 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
 
   const { chapter, loading, error, retry } = useCurriculumChapter(chapterId);
   const student = useStudentStore((state) => state.student);
-  const completeChapter = useGamificationStore((state) => state.completeChapter);
+  const completeChapter = useGamificationStore(
+    (state) => state.completeChapter,
+  );
   const addBadge = useGamificationStore((state) => state.addBadge);
   const awardStars = useGamificationStore((state) => state.awardStars);
 
@@ -206,21 +224,37 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
   const startOrResume = useLessonSessionStore((state) => state.startOrResume);
   const startFreshRun = useLessonSessionStore((state) => state.startFreshRun);
   const saveStep = useLessonSessionStore((state) => state.setStep);
-  const markActivityComplete = useLessonSessionStore((state) => state.markActivityComplete);
-  const selectQuestionOption = useLessonSessionStore((state) => state.selectQuestionOption);
-  const submitQuestionAnswer = useLessonSessionStore((state) => state.submitQuestionAnswer);
+  const markActivityComplete = useLessonSessionStore(
+    (state) => state.markActivityComplete,
+  );
+  const selectQuestionOption = useLessonSessionStore(
+    (state) => state.selectQuestionOption,
+  );
+  const submitQuestionAnswer = useLessonSessionStore(
+    (state) => state.submitQuestionAnswer,
+  );
   const markQuestionRewardGranted = useLessonSessionStore(
     (state) => state.markQuestionRewardGranted,
   );
-  const resetRetryQuestions = useLessonSessionStore((state) => state.resetRetryQuestions);
-  const resetQuestionForRetry = useLessonSessionStore((state) => state.resetQuestionForRetry);
+  const resetRetryQuestions = useLessonSessionStore(
+    (state) => state.resetRetryQuestions,
+  );
+  const resetQuestionForRetry = useLessonSessionStore(
+    (state) => state.resetQuestionForRetry,
+  );
   const clearSession = useLessonSessionStore((state) => state.clearSession);
 
   const [step, setStep] = useState(0);
   const [finished, setFinished] = useState(false);
-  const [retryActivityIds, setRetryActivityIds] = useState<string[] | null>(null);
+  const [retryActivityIds, setRetryActivityIds] = useState<string[] | null>(
+    null,
+  );
   const [result, setResult] = useState({ score: 100, summary: EMPTY_SUMMARY });
   const [cloudSyncPending, setCloudSyncPending] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
+  const [hintNonce, setHintNonce] = useState(0);
+  const buzzedFor = useRef<string | null>(null);
 
   const allActivities = chapter?.activities ?? [];
   const quizIds = useMemo(
@@ -248,12 +282,9 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
     if (!chapter) return;
 
     const previousSession =
-      useLessonSessionStore.getState().sessions[
-        chapterId
-      ];
+      useLessonSessionStore.getState().sessions[chapterId];
     const restored =
-      !retryIncomplete &&
-      previousSession?.lessonCompletedAt
+      !retryIncomplete && previousSession?.lessonCompletedAt
         ? startFreshRun(chapterId)
         : startOrResume(chapterId);
 
@@ -272,11 +303,21 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
       Math.min(restored.step, Math.max(0, chapter.activities.length - 1)),
     );
     setFinished(false);
-  }, [chapter, chapterId, resetRetryQuestions, retryIncomplete, startFreshRun, startOrResume]);
+  }, [
+    chapter,
+    chapterId,
+    resetRetryQuestions,
+    retryIncomplete,
+    startFreshRun,
+    startOrResume,
+  ]);
 
-  useEffect(() => () => {
-    void stopLearningVoice();
-  }, []);
+  useEffect(
+    () => () => {
+      void stopLearningVoice();
+    },
+    [],
+  );
 
   const activity = runActivities[step];
   const completedActivityIds = session?.completedActivityIds ?? [];
@@ -287,10 +328,10 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
     : DEFAULT_QUIZ_MAX_ATTEMPTS;
   const attemptGateUnlocked = Boolean(
     activity &&
-      isAttemptBasedActivity(activity) &&
-      questionResult &&
-      (questionResult.status === "correct" ||
-        questionResult.attemptsInRound >= currentMaxAttempts),
+    isAttemptBasedActivity(activity) &&
+    questionResult &&
+    (questionResult.status === "correct" ||
+      questionResult.attemptsInRound >= currentMaxAttempts),
   );
   const activityComplete = activity
     ? !requiresCompletion(activity) ||
@@ -301,6 +342,36 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
     ? ((step + (activityComplete ? 1 : 0)) / runActivities.length) * 100
     : 0;
 
+  // Remember whether a step was already complete when it opened, so we only
+  // buzz when the child finishes it NOW (not when resuming or going back).
+  useEffect(() => {
+    buzzedFor.current = activity && activityComplete ? activity.id : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity?.id]);
+
+  useEffect(() => {
+    if (!activity || !activityComplete) return;
+    if (buzzedFor.current === activity.id) return;
+    buzzedFor.current = activity.id;
+    feedback.success();
+  }, [activity, activityComplete]);
+
+  const showHint = (message: string) => {
+    feedback.warning();
+    setHint(message);
+    setHintNonce((n) => n + 1);
+    void speakLearningVoice(message);
+  };
+
+  // Ask before leaving only when there is progress to lose.
+  const requestExit = () => {
+    if (step > 0 || activityComplete || completedActivityIds.length > 0) {
+      setConfirmExit(true);
+    } else {
+      navigation.goBack();
+    }
+  };
+
   const moveToStep = (nextStep: number) => {
     setStep(nextStep);
     if (!retryActivityIds) saveStep(chapterId, nextStep);
@@ -310,13 +381,15 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
   const currentSummary = () =>
     summarizeQuestionResults(
       gradedActivityIds,
-      useLessonSessionStore.getState().sessions[chapterId]?.questionResults ?? {},
+      useLessonSessionStore.getState().sessions[chapterId]?.questionResults ??
+        {},
     );
 
   const currentQuizSummary = () =>
     summarizeQuestionResults(
       quizIds,
-      useLessonSessionStore.getState().sessions[chapterId]?.questionResults ?? {},
+      useLessonSessionStore.getState().sessions[chapterId]?.questionResults ??
+        {},
     );
 
   const showResult = (summary: QuizSummary) => {
@@ -365,7 +438,8 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
           );
         }
       } catch (syncError) {
-        const message = syncError instanceof Error ? syncError.message : String(syncError);
+        const message =
+          syncError instanceof Error ? syncError.message : String(syncError);
         if (__DEV__) console.log("Cloud progress save deferred:", message);
         setCloudSyncPending(true);
       }
@@ -389,8 +463,7 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
     if (!activity) return;
 
     if (!activityComplete) {
-      Alert.alert(
-        "কাজটি শেষ করো",
+      showHint(
         isAttemptBasedActivity(activity)
           ? `উত্তর জমা দাও। ${currentMaxAttempts} বার চেষ্টা করার পরও না হলে পরের ধাপ নিজে থেকেই খুলে যাবে।`
           : "এই শেখার কাজটি শেষ করলে পরের ধাপে যেতে পারবে।",
@@ -455,23 +528,31 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
     return (
       <SafeAreaView style={styles.safe}>
         <ScrollView
-          contentContainerStyle={[styles.resultScroll, { paddingHorizontal: sidePadding }]}
+          contentContainerStyle={[
+            styles.resultScroll,
+            { paddingHorizontal: sidePadding },
+          ]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={[styles.resultCard, { maxWidth }]}> 
+          <View style={[styles.resultCard, { maxWidth }]}>
             <Image
               source={require("../../../../assets/characters/mimi/waving.png")}
               style={styles.resultMimi}
               resizeMode="contain"
             />
             <Text style={styles.resultTitle}>আজকের ফলাফল</Text>
-            <Text style={styles.resultSubtitle}>তুমি খুব সুন্দরভাবে চেষ্টা করেছো 🌟</Text>
+            <Text style={styles.resultSubtitle}>
+              তুমি খুব সুন্দরভাবে চেষ্টা করেছো 🌟
+            </Text>
 
             <View style={styles.resultGrid}>
               <ResultStat label="মোট অনুশীলন" value={result.summary.total} />
               <ResultStat label="সঠিক" value={result.summary.correct} />
               <ResultStat label="আবার করতে হবে" value={remaining} />
-              <ResultStat label="মোট চেষ্টা" value={result.summary.totalAttempts} />
+              <ResultStat
+                label="মোট চেষ্টা"
+                value={result.summary.totalAttempts}
+              />
             </View>
 
             <View style={styles.masteryHeader}>
@@ -479,15 +560,21 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
               <Text style={styles.masteryValue}>{result.score}%</Text>
             </View>
             <View style={styles.masteryTrack}>
-              <View style={[styles.masteryFill, { width: `${result.score}%` }]} />
+              <View
+                style={[styles.masteryFill, { width: `${result.score}%` }]}
+              />
             </View>
 
             {cloudSyncPending ? (
               <View style={styles.cloudNote}>
                 <Text style={styles.cloudNoteIcon}>☁️</Text>
                 <View style={styles.cloudNoteCopy}>
-                  <Text style={styles.cloudNoteTitle}>ফলাফল এই ডিভাইসে রাখা হয়েছে</Text>
-                  <Text style={styles.cloudNoteText}>ইন্টারনেট সিঙ্ক পরে আবার চেষ্টা হবে। তোমার শেখা থামবে না।</Text>
+                  <Text style={styles.cloudNoteTitle}>
+                    ফলাফল এই ডিভাইসে রাখা হয়েছে
+                  </Text>
+                  <Text style={styles.cloudNoteText}>
+                    ইন্টারনেট সিঙ্ক পরে আবার চেষ্টা হবে। তোমার শেখা থামবে না।
+                  </Text>
                 </View>
               </View>
             ) : null}
@@ -506,19 +593,34 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
             </Pressable>
 
             {remaining > 0 ? (
-              <Pressable onPress={retryRemaining} style={styles.primaryResultButton}>
-                <Text style={styles.primaryResultText}>🔁 বাকি {remaining}টি আবার করি</Text>
+              <Pressable
+                onPress={retryRemaining}
+                style={styles.primaryResultButton}
+              >
+                <Text style={styles.primaryResultText}>
+                  🔁 বাকি {remaining}টি আবার করি
+                </Text>
               </Pressable>
             ) : null}
 
             {quizIds.length > 0 ? (
-              <Pressable onPress={retryAllQuiz} style={styles.secondaryResultButton}>
-                <Text style={styles.secondaryResultText}>↻ পুরো কুইজ আবার করি</Text>
+              <Pressable
+                onPress={retryAllQuiz}
+                style={styles.secondaryResultButton}
+              >
+                <Text style={styles.secondaryResultText}>
+                  ↻ পুরো কুইজ আবার করি
+                </Text>
               </Pressable>
             ) : null}
 
-            <Pressable onPress={() => navigation.goBack()} style={styles.secondaryResultButton}>
-              <Text style={styles.secondaryResultText}>📚 পাঠের তালিকায় ফিরি</Text>
+            <Pressable
+              onPress={() => navigation.goBack()}
+              style={styles.secondaryResultButton}
+            >
+              <Text style={styles.secondaryResultText}>
+                📚 পাঠের তালিকায় ফিরি
+              </Text>
             </Pressable>
           </View>
         </ScrollView>
@@ -532,49 +634,76 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.page}>
-        <View style={[styles.top, { paddingHorizontal: sidePadding }]}> 
-          <View style={[styles.maxWidth, { maxWidth }]}> 
+        <View style={[styles.top, { paddingHorizontal: sidePadding }]}>
+          <View style={[styles.maxWidth, { maxWidth }]}>
             <View style={styles.header}>
-              <Pressable onPress={() => navigation.goBack()} style={styles.closeButton}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="পাঠ থেকে বের হও"
+                hitSlop={8}
+                onPress={requestExit}
+                style={styles.closeButton}
+              >
                 <Text style={styles.closeText}>×</Text>
               </Pressable>
               <View style={styles.headerCopy}>
                 <Text style={styles.chapterTitle} numberOfLines={1}>
-                  {retryActivityIds ? `${chapter.title} • আবার অনুশীলন` : chapter.title}
+                  {retryActivityIds
+                    ? `${chapter.title} • আবার অনুশীলন`
+                    : chapter.title}
                 </Text>
-                <Text style={styles.stepText}>ধাপ {step + 1} / {runActivities.length}</Text>
+                <Text style={styles.stepText}>
+                  ধাপ {step + 1} / {runActivities.length}
+                </Text>
               </View>
-              <View style={[styles.statusBadge, activityComplete && styles.statusBadgeDone]}>
-                <Text style={styles.statusText}>{activityComplete ? "✓ প্রস্তুত" : "চলছে"}</Text>
-              </View>
+              {activityComplete ? (
+                <View
+                  accessible
+                  accessibilityLabel="এই ধাপ শেষ হয়েছে"
+                  style={styles.doneBadge}
+                >
+                  <Text style={styles.doneBadgeText}>✓</Text>
+                </View>
+              ) : (
+                <View style={styles.headerSpacer} />
+              )}
             </View>
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${Math.min(100, progress)}%` }]} />
-            </View>
+            <ProgressBar
+              value={progress}
+              steps={runActivities.length}
+              accessibilityLabel={`ধাপ ${step + 1} / ${runActivities.length}`}
+            />
           </View>
         </View>
 
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={[styles.scrollContent, { paddingHorizontal: sidePadding }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingHorizontal: sidePadding },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={[styles.activityCard, { maxWidth }]}> 
+          <View style={[styles.activityCard, { maxWidth }]}>
             <View style={styles.activityHeader}>
               <View style={styles.activityMeta}>
-                <View style={styles.iconCircle}><Text style={styles.icon}>{icon}</Text></View>
+                <View style={styles.iconCircle}>
+                  <Text style={styles.icon}>{icon}</Text>
+                </View>
                 <View>
-                  <Text style={styles.eyebrow}>শেখার কাজ</Text>
                   <Text style={styles.activityLabel}>{label}</Text>
                 </View>
               </View>
               <Pressable
-                onPress={() =>
+                accessibilityRole="button"
+                accessibilityLabel="নির্দেশনা শোনো"
+                onPress={() => {
+                  feedback.tap();
                   void speakLearningVoice(instruction, {
                     language: activityLocale(activity),
-                  })
-                }
+                  });
+                }}
                 style={styles.listenButton}
               >
                 <Text style={styles.listenText}>🔊 শুনি</Text>
@@ -633,27 +762,54 @@ export default function LessonPlayerScreenV2({ navigation, route }: ScreenProps<
           </View>
         </ScrollView>
 
-        <View style={[styles.actionsWrap, { paddingHorizontal: sidePadding }]}> 
-          <View style={[styles.actions, { maxWidth }]}> 
-            <Pressable
-              onPress={() => (step > 0 ? moveToStep(step - 1) : navigation.goBack())}
-              style={styles.backButton}
-            >
-              <Text style={styles.backText}>‹ আগে</Text>
-            </Pressable>
-            <Pressable
-              disabled={!activityComplete}
-              accessibilityState={{ disabled: !activityComplete }}
+        <View style={[styles.actionsWrap, { paddingHorizontal: sidePadding }]}>
+          <View style={[styles.actions, { maxWidth }]}>
+            <Button
+              label="‹ আগে"
+              variant="secondary"
+              accessibilityLabel="আগের ধাপ"
+              onPress={() => (step > 0 ? moveToStep(step - 1) : requestExit())}
+              style={styles.backAction}
+            />
+            {/* softDisabled: looks inactive but stays tappable, so a child who
+                taps it gets a Mimi hint instead of a dead button. */}
+            <Button
+              label={
+                step === runActivities.length - 1 ? "শেষ করি ✓" : "পরেরটি →"
+              }
+              variant={activityComplete ? "success" : "primary"}
+              size="large"
+              softDisabled={!activityComplete}
+              accessibilityHint={
+                activityComplete ? undefined : "আগে কাজটি শেষ করো"
+              }
               onPress={() => void next()}
-              style={[styles.nextButton, !activityComplete && styles.nextButtonDisabled]}
-            >
-              <Text style={styles.nextText}>
-                {step === runActivities.length - 1 ? "শেষ করি ✓" : "পরেরটি →"}
-              </Text>
-            </Pressable>
+              style={styles.nextAction}
+            />
           </View>
         </View>
+
+        <MimiHint
+          message={hint}
+          nonce={hintNonce}
+          duration={5000}
+          onHide={() => setHint(null)}
+        />
       </View>
+
+      <ConfirmSheet
+        visible={confirmExit}
+        title="এখনই বের হবে?"
+        message="চিন্তা নেই! তুমি যেখানে ছিলে সেখান থেকেই আবার শুরু করতে পারবে।"
+        cancelLabel="শিখতে থাকি"
+        confirmLabel="বের হই"
+        onCancel={() => setConfirmExit(false)}
+        onConfirm={() => {
+          setConfirmExit(false);
+          void stopLearningVoice();
+          navigation.goBack();
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -678,7 +834,10 @@ function ActivityRenderer({
   onComplete: () => void;
   onActivityAttempt: (correct: boolean) => ActivityAttemptResult;
   onQuestionSelect: (index: number) => void;
-  onQuestionSubmit: (index: number, correct: boolean) => SubmitQuestionAnswerResult;
+  onQuestionSubmit: (
+    index: number,
+    correct: boolean,
+  ) => SubmitQuestionAnswerResult;
   onQuestionReward: () => void;
 }) {
   switch (activity.type) {
@@ -722,7 +881,11 @@ function ActivityRenderer({
           activity={{
             title: activity.title,
             instruction: activity.instruction,
-            data: { image: activity.imageUrl, description: activity.instruction, sourceLabel: activity.sourceLabel },
+            data: {
+              image: activity.imageUrl,
+              description: activity.instruction,
+              sourceLabel: activity.sourceLabel,
+            },
           }}
           completed={completed}
           onComplete={onComplete}
@@ -932,7 +1095,11 @@ function StateView({
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.stateView}>
-        {loading ? <ActivityIndicator size="large" color="#7653BD" /> : <Text style={styles.stateEmoji}>{emoji}</Text>}
+        {loading ? (
+          <ActivityIndicator size="large" color="#7653BD" />
+        ) : (
+          <Text style={styles.stateEmoji}>{emoji}</Text>
+        )}
         <Text style={styles.stateTitle}>{title}</Text>
         {helper ? <Text style={styles.stateHelper}>{helper}</Text> : null}
         {button && onPress ? (
@@ -960,62 +1127,248 @@ const styles = StyleSheet.create({
   maxWidth: { width: "100%", alignSelf: "center" },
   top: { paddingTop: 6, paddingBottom: 10 },
   header: { minHeight: 52, flexDirection: "row", alignItems: "center" },
-  closeButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 2 },
-  closeText: { marginTop: -3, fontSize: 31, fontWeight: "700", color: "#29242C" },
+  closeButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
+  },
+  closeText: {
+    marginTop: -3,
+    fontSize: 31,
+    fontWeight: "700",
+    color: "#29242C",
+  },
   headerCopy: { flex: 1, alignItems: "center", marginHorizontal: 8 },
-  chapterTitle: { maxWidth: "100%", fontSize: 18, fontWeight: "900", color: "#201C22" },
-  stepText: { marginTop: 3, fontSize: 11, fontWeight: "800", color: "#817984" },
-  statusBadge: { minWidth: 72, paddingHorizontal: 9, paddingVertical: 7, alignItems: "center", borderRadius: 16, backgroundColor: "#FFF0C8" },
-  statusBadgeDone: { backgroundColor: "#DFF5DB" },
-  statusText: { fontSize: 9, fontWeight: "900", color: "#4F4752" },
-  progressTrack: { height: 8, overflow: "hidden", marginTop: 5, borderRadius: 4, backgroundColor: "#E5E1E8" },
-  progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#7653BD" },
+  chapterTitle: {
+    maxWidth: "100%",
+    fontSize: 21,
+    fontWeight: "900",
+    color: palette.ink,
+  },
+  stepText: {
+    marginTop: 3,
+    fontSize: 15,
+    fontWeight: "800",
+    color: palette.inkSoft,
+  },
+  doneBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.successSoft,
+  },
+  doneBadgeText: {
+    fontSize: 24,
+    fontWeight: "900",
+    color: palette.successDark,
+  },
+  headerSpacer: { width: 48, height: 48 },
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1, paddingTop: 4, paddingBottom: 28 },
-  activityCard: { width: "100%", alignSelf: "center", padding: 15, borderWidth: 1, borderColor: "#E6E0E9", borderRadius: 30, backgroundColor: "#FFFFFF", elevation: 1 },
-  activityHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  activityCard: {
+    width: "100%",
+    alignSelf: "center",
+    padding: 15,
+    borderWidth: 1,
+    borderColor: "#E6E0E9",
+    borderRadius: 30,
+    backgroundColor: "#FFFFFF",
+    elevation: 1,
+  },
+  activityHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   activityMeta: { flexDirection: "row", alignItems: "center" },
-  iconCircle: { width: 48, height: 48, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#EEE6FF" },
+  iconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EEE6FF",
+  },
   icon: { fontSize: 23 },
-  eyebrow: { marginLeft: 10, fontSize: 9, fontWeight: "900", color: "#9A919E" },
-  activityLabel: { marginTop: 2, marginLeft: 10, fontSize: 17, fontWeight: "900", color: "#2B262D" },
-  listenButton: { minHeight: 39, paddingHorizontal: 11, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#E9F5FF" },
-  listenText: { fontSize: 10, fontWeight: "900", color: "#2678A2" },
-  divider: { height: 1, marginTop: 13, marginBottom: 16, backgroundColor: "#EEEAF0" },
-  actionsWrap: { paddingTop: 9, paddingBottom: 8, borderTopWidth: 1, borderTopColor: "#ECE6EF", backgroundColor: "#F8F5FB" },
-  actions: { width: "100%", minHeight: 58, alignSelf: "center", flexDirection: "row", gap: 9 },
-  backButton: { width: 104, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#DCD5E1", borderRadius: 29, backgroundColor: "#FFFFFF" },
-  backText: { fontSize: 13, fontWeight: "900", color: "#322C35" },
-  nextButton: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: 29, backgroundColor: "#7653BD" },
-  nextButtonDisabled: { backgroundColor: "#D2CCD6" },
-  nextText: { fontSize: 15, fontWeight: "900", color: "#FFFFFF" },
-  resultScroll: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingVertical: 24 },
-  resultCard: { width: "100%", alignItems: "center", padding: 22, borderRadius: 32, backgroundColor: "#FFFFFF", elevation: 2 },
+  activityLabel: {
+    marginLeft: 10,
+    fontSize: 19,
+    fontWeight: "900",
+    color: palette.ink,
+  },
+  listenButton: {
+    minHeight: 48,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.infoSoft,
+  },
+  listenText: { fontSize: 16, fontWeight: "900", color: palette.info },
+  divider: {
+    height: 1,
+    marginTop: 13,
+    marginBottom: 16,
+    backgroundColor: "#EEEAF0",
+  },
+  actionsWrap: {
+    paddingTop: 9,
+    paddingBottom: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#ECE6EF",
+    backgroundColor: "#F8F5FB",
+  },
+  actions: {
+    width: "100%",
+    minHeight: 64,
+    alignSelf: "center",
+    flexDirection: "row",
+    gap: 10,
+  },
+  backAction: { width: 124 },
+  nextAction: { flex: 1 },
+  resultScroll: {
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 24,
+  },
+  resultCard: {
+    width: "100%",
+    alignItems: "center",
+    padding: 22,
+    borderRadius: 32,
+    backgroundColor: "#FFFFFF",
+    elevation: 2,
+  },
   resultMimi: { width: 150, height: 150 },
-  resultTitle: { marginTop: 4, fontSize: 25, fontWeight: "900", color: "#2B2630" },
-  resultSubtitle: { marginTop: 6, fontSize: 13, fontWeight: "700", textAlign: "center", color: "#756D79" },
-  resultGrid: { width: "100%", flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 20 },
-  resultStat: { width: "48%", minHeight: 76, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "#F6F3F8" },
+  resultTitle: {
+    marginTop: 4,
+    fontSize: 25,
+    fontWeight: "900",
+    color: "#2B2630",
+  },
+  resultSubtitle: {
+    marginTop: 6,
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
+    color: "#756D79",
+  },
+  resultGrid: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 20,
+  },
+  resultStat: {
+    width: "48%",
+    minHeight: 76,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F6F3F8",
+  },
   resultStatValue: { fontSize: 23, fontWeight: "900", color: "#342D38" },
-  resultStatLabel: { marginTop: 3, fontSize: 11, fontWeight: "800", color: "#7C7380" },
-  masteryHeader: { width: "100%", flexDirection: "row", justifyContent: "space-between", marginTop: 18 },
-  masteryLabel: { fontSize: 12, fontWeight: "900", color: "#625966" },
-  masteryValue: { fontSize: 12, fontWeight: "900", color: "#7653BD" },
-  masteryTrack: { width: "100%", height: 11, overflow: "hidden", marginTop: 7, borderRadius: 6, backgroundColor: "#E7E1EA" },
+  resultStatLabel: {
+    marginTop: 3,
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#7C7380",
+  },
+  masteryHeader: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 18,
+  },
+  masteryLabel: { fontSize: 15, fontWeight: "900", color: "#625966" },
+  masteryValue: { fontSize: 15, fontWeight: "900", color: "#7653BD" },
+  masteryTrack: {
+    width: "100%",
+    height: 11,
+    overflow: "hidden",
+    marginTop: 7,
+    borderRadius: 6,
+    backgroundColor: "#E7E1EA",
+  },
   masteryFill: { height: "100%", borderRadius: 6, backgroundColor: "#7653BD" },
-  cloudNote: { width: "100%", marginTop: 14, padding: 13, borderRadius: 18, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#FFF5D9" },
+  cloudNote: {
+    width: "100%",
+    marginTop: 14,
+    padding: 13,
+    borderRadius: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#FFF5D9",
+  },
   cloudNoteIcon: { fontSize: 24 },
   cloudNoteCopy: { flex: 1 },
-  cloudNoteTitle: { fontSize: 12, fontWeight: "900", color: "#4B424F" },
-  cloudNoteText: { marginTop: 2, fontSize: 10, lineHeight: 15, fontWeight: "700", color: "#786F7C" },
-  voiceButton: { minHeight: 42, marginTop: 16, paddingHorizontal: 18, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "#EAF5FF" },
-  voiceButtonText: { fontSize: 12, fontWeight: "900", color: "#287DA4" },
-  primaryResultButton: { width: "100%", minHeight: 54, marginTop: 16, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: "#7653BD" },
-  primaryResultText: { fontSize: 14, fontWeight: "900", color: "#FFFFFF" },
-  secondaryResultButton: { width: "100%", minHeight: 50, marginTop: 9, borderRadius: 25, alignItems: "center", justifyContent: "center", backgroundColor: "#F1EDF4" },
-  secondaryResultText: { fontSize: 13, fontWeight: "900", color: "#4A424E" },
-  stateView: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  cloudNoteTitle: { fontSize: 15, fontWeight: "900", color: "#4B424F" },
+  cloudNoteText: {
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "700",
+    color: "#786F7C",
+  },
+  voiceButton: {
+    minHeight: 48,
+    marginTop: 16,
+    paddingHorizontal: 18,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EAF5FF",
+  },
+  voiceButtonText: { fontSize: 15, fontWeight: "900", color: "#287DA4" },
+  primaryResultButton: {
+    width: "100%",
+    minHeight: 58,
+    marginTop: 16,
+    borderRadius: 27,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#7653BD",
+  },
+  primaryResultText: { fontSize: 18, fontWeight: "900", color: "#FFFFFF" },
+  secondaryResultButton: {
+    width: "100%",
+    minHeight: 54,
+    marginTop: 9,
+    borderRadius: 25,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F1EDF4",
+  },
+  secondaryResultText: { fontSize: 16, fontWeight: "900", color: "#4A424E" },
+  stateView: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
   stateEmoji: { fontSize: 44 },
-  stateTitle: { marginTop: 12, fontSize: 20, fontWeight: "900", textAlign: "center", color: "#2B2630" },
-  stateHelper: { marginTop: 8, fontSize: 13, lineHeight: 20, textAlign: "center", color: "#756D79" },
+  stateTitle: {
+    marginTop: 12,
+    fontSize: 20,
+    fontWeight: "900",
+    textAlign: "center",
+    color: "#2B2630",
+  },
+  stateHelper: {
+    marginTop: 8,
+    fontSize: 16,
+    lineHeight: 24,
+    textAlign: "center",
+    color: "#756D79",
+  },
 });

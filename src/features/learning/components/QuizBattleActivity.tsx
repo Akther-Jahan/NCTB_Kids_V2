@@ -652,15 +652,30 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     backgroundColor: "#E5DBFA",
   },
+  optionCard:{
+     minHeight:62,
+     borderRadius:24,
+     paddingHorizontal:18,
+
+     backgroundColor:"#FFFFFF",
+
+     borderWidth:2,
+     borderColor:"#E8E2EA",
+
+     flexDirection:"row",
+     alignItems:"center"
+},
+
   questionCard: {
     width: "92%",
-    marginTop: -8,
+    marginTop: 10,
     padding: 16,
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
-    borderRadius: 22,
+    borderRadius: 24,
     backgroundColor: "#FFFFFF",
+    borderWidth: 2,
+    borderColor: "#E8E2EA",
   },
+
   questionCardCorrect: {
     borderColor: "#78C96A",
     backgroundColor: "#F5FFF2",
@@ -728,8 +743,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   optionSelected: {
-    borderColor: "#7653BD",
-    backgroundColor: "#F4EEFF",
+    borderColor: "#58CC02",
+    backgroundColor: "#E8F8D8",
   },
   optionPreviouslyWrong: {
     opacity: 0.62,
@@ -766,9 +781,11 @@ const styles = StyleSheet.create({
   optionText: {
     flex: 1,
     marginLeft: 12,
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#312B34",
+    fontSize: 22,
+    fontWeight: "900",
+    color: "#2B2630",
+    textAlign: "center",
+    lineHeight: 32,
   },
   optionTextCorrect: {
     color: "#317A2A",
@@ -778,19 +795,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   submitButton: {
-    width: "100%",
-    minHeight: 52,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#58CC02",
+
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 14,
-    borderRadius: 26,
-    backgroundColor: "#7653BD",
   },
   submitButtonDisabled: {
     backgroundColor: "#C9C3CE",
   },
   submitText: {
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: "900",
     color: "#FFFFFF",
   },
@@ -839,4 +855,9 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.88,
   },
+  successBox:{
+    backgroundColor:"#E8F8D8",
+    borderRadius:20,
+    padding:15
+}
 });

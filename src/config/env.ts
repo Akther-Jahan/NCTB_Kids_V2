@@ -24,6 +24,6 @@ export const env = {
     process.env.EXPO_PUBLIC_PASSWORD_RESET_REDIRECT_URL ??
     'nctbkids://reset-password',
 };
-
-export const isBackendConfigured = Boolean(env.API_BASE_URL);
+export const isBackendConfigured =
+Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY);
 export const isSupabaseConfigured = Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY);

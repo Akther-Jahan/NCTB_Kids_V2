@@ -30,10 +30,6 @@ export type RootStackParamList = {
     activityId?: string;
   };
   Home: undefined;
-  ChapterList: {
-    classId: number;
-    subjectId: string;
-  };
   Player: {
     chapterId: string;
     title: string;

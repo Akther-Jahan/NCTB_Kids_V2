@@ -85,8 +85,7 @@ export default function DonationScreen({
     useState("500");
   const [method, setMethod] =
     useState<PaymentMethod>("bKash");
-  const [submitting, setSubmitting] =
-    useState(false);
+
 
   const numericAmount = Number(amount);
   const validAmount =
@@ -126,16 +125,10 @@ export default function DonationScreen({
       return;
     }
 
-    setSubmitting(true);
-
-    setTimeout(() => {
-      setSubmitting(false);
-
-      Alert.alert(
-        "Demo Donation Successful",
-        `৳${numericAmount.toLocaleString()} via ${method}\n\nধন্যবাদ শিশুদের শিক্ষাকে সহযোগিতা করার জন্য!`,
-      );
-    }, 550);
+    Alert.alert(
+      "পেমেন্ট এখন বন্ধ",
+      "এই সংস্করণে কোনো টাকা গ্রহণ করা হয় না। কোনো লেনদেন সম্পন্ন হয়নি।",
+    );
   };
 
   return (
@@ -569,7 +562,7 @@ export default function DonationScreen({
 
                       <TextInput
                         value={amount}
-                        editable={!submitting}
+                        editable={true}
                         onChangeText={(value) =>
                           setAmount(
                             value.replace(
@@ -693,14 +686,10 @@ export default function DonationScreen({
 
                     <Pressable
                       accessibilityRole="button"
-                      disabled={submitting}
                       onPress={donate}
                       style={({ pressed }) => [
                         styles.donateButton,
-                        submitting &&
-                          styles.donateButtonDisabled,
                         pressed &&
-                          !submitting &&
                           styles.donateButtonPressed,
                       ]}
                     >
@@ -712,9 +701,7 @@ export default function DonationScreen({
                         <Text
                           style={styles.donateIcon}
                         >
-                          {submitting
-                            ? "…"
-                            : "❤️"}
+                          ❤️
                         </Text>
                       </View>
 
@@ -726,20 +713,14 @@ export default function DonationScreen({
                         <Text
                           style={styles.donateText}
                         >
-                          {submitting
-                            ? "Processing demo…"
-                            : `Demo Donate ৳${
-                                validAmount
-                                  ? numericAmount.toLocaleString()
-                                  : "0"
-                              }`}
+                          পেমেন্ট এখন বন্ধ
                         </Text>
                         <Text
                           style={
                             styles.donateSubtext
                           }
                         >
-                          via {method}
+                          {method} — পেমেন্ট বন্ধ
                         </Text>
                       </View>
 

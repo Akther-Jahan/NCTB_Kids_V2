@@ -13,7 +13,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFDF7"
+      "backgroundColor": "#F1F8E9"
     },
     "ios": {
       "supportsTablet": true,
@@ -38,7 +38,8 @@
           "microphonePermission": "NCTB Kids-কে তোমার কথা রেকর্ড করার জন্য মাইক্রোফোন ব্যবহার করতে দাও।",
           "recordAudioAndroid": true
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
       "eas": {

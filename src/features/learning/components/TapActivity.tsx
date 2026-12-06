@@ -619,6 +619,7 @@ const styles = StyleSheet.create({
   },
   cardActive: {
     borderColor: "#7653BD",
+    backgroundColor: "#F4E9FF",
   },
   cardPressed: {
     transform: [{ scale: 0.97 }],
