@@ -1,5 +1,6 @@
 
 import React, { type ReactNode } from "react";
+
 import {
   View,
   StyleSheet,
@@ -7,19 +8,35 @@ import {
   type ViewStyle,
 } from "react-native";
 
+import {
+  palette,
+  space,
+  radius,
+  shadows,
+} from "../../../../theme/theme";
+
 type Props = {
   children: ReactNode;
   variant?: "default" | "highlight" | "success";
+  elevated?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 export default function ActivityCard({
   children,
   variant = "default",
+  elevated = false,
   style,
 }: Props) {
   return (
-    <View style={[styles.card, styles[variant], style]}>
+    <View
+      style={[
+        styles.card,
+        styles[variant],
+        elevated && shadows.soft,
+        style,
+      ]}
+    >
       {children}
     </View>
   );
@@ -28,18 +45,21 @@ export default function ActivityCard({
 const styles = StyleSheet.create({
   card: {
     width: "100%",
-    padding: 16,
-    borderRadius: 24,
+    padding: space.lg,
+    borderRadius: radius.lg,
   },
+
   default: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: palette.card,
     borderWidth: 1,
-    borderColor: "#DDD5E4",
+    borderColor: palette.line,
   },
+
   highlight: {
-    backgroundColor: "#EEE7FC",
+    backgroundColor: palette.brandSoft,
   },
+
   success: {
-    backgroundColor: "#E4F7E2",
+    backgroundColor: palette.successSoft,
   },
 });

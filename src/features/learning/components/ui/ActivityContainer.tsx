@@ -1,11 +1,14 @@
 
 import React, { type ReactNode } from "react";
+
 import {
   View,
   StyleSheet,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+
+import { space } from "../../../../theme/theme";
 
 type Props = {
   children: ReactNode;
@@ -26,6 +29,6 @@ export default function ActivityContainer({
 const styles = StyleSheet.create({
   container: {
     width: "100%",
-    padding: 2,
+    padding: space.xs,
   },
 });

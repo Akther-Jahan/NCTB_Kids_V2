@@ -8,6 +8,14 @@ import {
   type ViewStyle,
 } from "react-native";
 
+import {
+  palette,
+  type,
+  space,
+  radius,
+  touch,
+} from "../../../../theme/theme";
+
 type Props = {
   title: string;
   onPress: () => void;
@@ -40,7 +48,9 @@ export default function ActivityButton({
       <Text
         style={[
           styles.text,
-          variant === "secondary" && styles.secondaryText,
+          variant === "secondary" &&
+            styles.secondaryText,
+          disabled && styles.disabledText,
         ]}
       >
         {title}
@@ -51,35 +61,47 @@ export default function ActivityButton({
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 54,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 27,
+    minHeight: touch.comfortable,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
+
   primary: {
-    backgroundColor: "#7653BD",
+    backgroundColor: palette.brand,
   },
+
   secondary: {
-    backgroundColor: "#EFEAF3",
+    backgroundColor: palette.brandSoft,
   },
+
   success: {
-    backgroundColor: "#58CC02",
+    backgroundColor: palette.successDark,
   },
+
   text: {
-    color: "#FFFFFF",
-    fontSize: 15,
+    color: palette.onBrand,
+    fontSize: type.button,
     fontWeight: "900",
     textAlign: "center",
   },
+
   secondaryText: {
-    color: "#514857",
+    color: palette.brandDark,
   },
+
   pressed: {
     opacity: 0.88,
+    transform: [{ scale: 0.98 }],
   },
+
   disabled: {
-    opacity: 0.42,
+    backgroundColor: palette.disabled,
+  },
+
+  disabledText: {
+    color: palette.inkSoft,
   },
 });
