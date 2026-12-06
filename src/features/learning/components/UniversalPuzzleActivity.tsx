@@ -19,6 +19,14 @@ import {
 } from "../types/attemptPolicy";
 import { normalizeDigits } from "../../../utils/normalizeDigits";
 
+import {
+  ActivityButton,
+  ActivityCard,
+  ActivityContainer,
+  ActivityHeader,
+  ActivityHint,
+} from "./ui";
+
 const NUMERIC_MODES = new Set([
   "numeric_answer",
   "equation",
@@ -269,34 +277,22 @@ export default function UniversalPuzzleActivity({
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.headingRow}>
-        <View style={styles.headingCopy}>
-          <Text style={styles.eyebrow}>মজার পাজল</Text>
-          <Text style={styles.title}>{modeTitle(activity.mode)}</Text>
-        </View>
-        <View style={styles.attemptBadge}>
-          <Text style={styles.attemptLabel}>চেষ্টা</Text>
-          <Text style={styles.attemptValue}>
-            {Math.min(localAttempts + 1, limit)}/{limit}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="নির্দেশনা শুনি"
-          onPress={() =>
-            void speakLearningVoice(
-              clean(activity.voiceText) ||
-                clean(activity.prompt) ||
-                modeTitle(activity.mode),
-              { language: activity.locale },
-            )
-          }
-          style={styles.listenButton}
-        >
-          <Text style={styles.listenText}>🔊</Text>
-        </Pressable>
-      </View>
+    <ActivityContainer style={styles.container}>
+      <ActivityHeader
+        icon="🧩"
+        subtitle="মজার পাজল"
+        title={modeTitle(activity.mode)}
+        attempts={localAttempts}
+        maxAttempts={limit}
+        onListen={() =>
+          void speakLearningVoice(
+            clean(activity.voiceText) ||
+              clean(activity.prompt) ||
+              modeTitle(activity.mode),
+            { language: activity.locale },
+          )
+        }
+      />
 
       {clean(activity.prompt) ? (
         <Text style={styles.prompt}>{activity.prompt}</Text>
@@ -310,27 +306,27 @@ export default function UniversalPuzzleActivity({
       ) : null}
 
       {activity.mode === "equation" ? (
-        <View style={styles.heroBox}>
+        <ActivityCard variant="highlight" style={styles.heroBox}>
           <Text style={styles.heroText}>{activity.expression}</Text>
-        </View>
+        </ActivityCard>
       ) : null}
 
       {activity.mode === "missing_number" || activity.mode === "fill_blank" ? (
-        <View style={styles.heroBox}>
+        <ActivityCard variant="highlight" style={styles.heroBox}>
           <Text style={styles.heroText}>{activity.pattern}</Text>
-        </View>
+        </ActivityCard>
       ) : null}
 
       {activity.mode === "number_sequence" ? (
-        <View style={styles.heroBox}>
+        <ActivityCard variant="highlight" style={styles.heroBox}>
           <Text style={styles.heroText}>{activity.sequenceText}</Text>
-        </View>
+        </ActivityCard>
       ) : null}
 
       {activity.mode === "true_false" ? (
-        <View style={styles.heroBox}>
+        <ActivityCard variant="highlight" style={styles.heroBox}>
           <Text style={styles.heroText}>{activity.statement}</Text>
-        </View>
+        </ActivityCard>
       ) : null}
 
       {activity.mode === "counting" ? (
@@ -349,6 +345,7 @@ export default function UniversalPuzzleActivity({
             {selectedOrder.map((index, position) => (
               <Pressable
                 key={`chosen-${index}`}
+                disabled={completedRef.current}
                 onPress={() =>
                   setSelectedOrder((items) =>
                     items.filter((_, i) => i !== position),
@@ -365,6 +362,7 @@ export default function UniversalPuzzleActivity({
             {remainingOrderIndices.map((index) => (
               <Pressable
                 key={`bank-${index}`}
+                disabled={completedRef.current}
                 onPress={() => {
                   setSelectedOrder((items) => [...items, index]);
                   setFeedback("");
@@ -377,30 +375,26 @@ export default function UniversalPuzzleActivity({
             ))}
           </View>
           <View style={styles.buttonRow}>
-            <Pressable
+            <ActivityButton
+              title="আবার সাজাই"
+              variant="secondary"
+              disabled={completedRef.current}
+              style={{ flex: 1 }}
               onPress={() => {
                 setSelectedOrder([]);
                 setFeedback("");
                 setWrong(false);
               }}
-              style={styles.secondaryButton}
-            >
-              <Text style={styles.secondaryButtonText}>আবার সাজাই</Text>
-            </Pressable>
-            <Pressable
+            />
+            <ActivityButton
+              title="মিলিয়ে দেখি ✓"
               disabled={
                 selectedOrder.length !== orderedWords.length ||
                 completedRef.current
               }
+              style={{ flex: 1 }}
               onPress={checkOrder}
-              style={[
-                styles.primaryButton,
-                selectedOrder.length !== orderedWords.length &&
-                  styles.buttonDisabled,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>মিলিয়ে দেখি ✓</Text>
-            </Pressable>
+            />
           </View>
         </View>
       ) : null}
@@ -512,16 +506,15 @@ export default function UniversalPuzzleActivity({
       ) : null}
 
       {feedback ? (
-        <View
-          style={[
-            styles.feedback,
-            wrong ? styles.feedbackWrong : styles.feedbackCorrect,
-          ]}
-        >
-          <Text style={styles.feedbackText}>{feedback}</Text>
-        </View>
+        <ActivityHint
+          message={feedback}
+          variant={wrong ? "retry" : completedRef.current ? "success" : "info"}
+          onListen={() =>
+            void speakLearningVoice(feedback, { language: activity.locale })
+          }
+        />
       ) : null}
-    </View>
+    </ActivityContainer>
   );
 }
 
@@ -563,16 +556,12 @@ function AnswerArea({
             </Pressable>
           ))}
         </View>
-        <Pressable
-          disabled={!answer || disabled}
+        <ActivityButton
+          title="মিলিয়ে দেখি ✓"
           onPress={onCheck}
-          style={[
-            styles.primaryButton,
-            (!answer || disabled) && styles.buttonDisabled,
-          ]}
-        >
-          <Text style={styles.primaryButtonText}>মিলিয়ে দেখি ✓</Text>
-        </Pressable>
+          disabled={!answer || disabled}
+          style={{ marginTop: 12 }}
+        />
       </View>
     );
   }
@@ -591,23 +580,23 @@ function AnswerArea({
           placeholder="উত্তর লেখো"
           placeholderTextColor="#9B949F"
           style={styles.input}
-          onSubmitEditing={onCheck}
+          onSubmitEditing={() => {
+            if (!disabled && clean(answer)) {
+              onCheck();
+            }
+          }}
           returnKeyType="done"
         />
         {activity.unit ? (
           <Text style={styles.unit}>{activity.unit}</Text>
         ) : null}
       </View>
-      <Pressable
-        disabled={!clean(answer) || disabled}
+      <ActivityButton
+        title="মিলিয়ে দেখি ✓"
         onPress={onCheck}
-        style={[
-          styles.primaryButton,
-          (!clean(answer) || disabled) && styles.buttonDisabled,
-        ]}
-      >
-        <Text style={styles.primaryButtonText}>মিলিয়ে দেখি ✓</Text>
-      </Pressable>
+        disabled={!clean(answer) || disabled}
+        style={{ marginTop: 12 }}
+      />
     </View>
   );
 }
