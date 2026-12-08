@@ -1,3 +1,4 @@
+import { activityIssues, quizIssues } from "./contentValidation.js";
 import { isConfigured, storageBucket, supabase } from "../lib/supabase.js";
 
 function ensureConfigured() {
@@ -65,6 +66,19 @@ async function resolveQuizActivityId(
   throw new Error(
     "This chapter has more than one Quiz activity. Choose the correct Quiz activity.",
   );
+}
+
+async function assertPublishable(activity, chapterId, id) {
+  const errors = activityIssues(activity.activity_type, activity.payload, activity.title_bn || activity.title_en, activity.order_index);
+  if (errors.length) throw new Error(errors.join("\n"));
+  if (activity.activity_type !== "multiple_choice") return;
+  if (!id) throw new Error("Save the quiz as Draft, then add published questions before publishing.");
+  const questions = (await adminService.listQuizQuestions(chapterId)).filter(q => q.activity_id === id && q.status === "published");
+  if (!questions.length) throw new Error("Publish at least one quiz question first.");
+  for (const q of questions) {
+    const issues = quizIssues(q.question_bn || q.question_en, q.options.map(o=>({...o,labelBn:o.labelBn || o.labelEn})));
+    if (issues.length) throw new Error(`Question ${q.order_index}: ${issues.join("; ")}`);
+  }
 }
 
 export const adminService = {
@@ -215,6 +229,8 @@ export const adminService = {
       status: input.status,
     };
 
+    if (input.status === "published") await assertPublishable(payload, input.chapterId, input.id);
+
     if (input.id) {
       const { error } = await supabase
         .from("lesson_activities")
@@ -229,6 +245,11 @@ export const adminService = {
   },
 
   async setActivityStatus(activityId, status) {
+    if (status === "published") {
+      const {data,error} = await supabase.from("lesson_activities").select("id,chapter_id,activity_type,payload,title_bn,title_en,order_index").eq("id",activityId).single();
+      fail(error);
+      await assertPublishable(data, data.chapter_id, activityId);
+    }
     const { error } = await supabase
       .from("lesson_activities")
       .update({ status })
@@ -279,6 +300,10 @@ export const adminService = {
   },
 
   async saveQuizQuestion(input) {
+    if (input.status === "published") {
+      const errors = quizIssues(input.questionBn, input.options);
+      if (errors.length) throw new Error(errors.join("\n"));
+    }
     const activityId = await resolveQuizActivityId(
       input.chapterId,
       input.activityId,
