@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   Alert,
   Image,
@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { normalizeDigits } from "../../../utils/normalizeDigits";
+import { bengaliNumber } from "../../../utils/bengaliNumber";
 import { BottomNav } from "../../../components/BottomNav";
 import type { ScreenProps } from "../../../navigation/routes";
 
@@ -29,17 +31,17 @@ const PAYMENT_METHODS: Array<{
   {
     id: "bKash",
     icon: "💗",
-    subtitle: "Mobile payment",
+    subtitle: "মোবাইল পেমেন্ট",
   },
   {
     id: "Nagad",
     icon: "🟠",
-    subtitle: "Mobile payment",
+    subtitle: "মোবাইল পেমেন্ট",
   },
   {
     id: "Rocket",
     icon: "🟣",
-    subtitle: "Mobile payment",
+    subtitle: "মোবাইল পেমেন্ট",
   },
 ];
 
@@ -72,10 +74,7 @@ export default function DonationScreen({
       ? 28
       : 16;
 
-  const challenge = useMemo(
-    () => createChallenge(),
-    [],
-  );
+  const [challenge, setChallenge] = useState(createChallenge);
 
   const [gateAnswer, setGateAnswer] =
     useState("");
@@ -93,11 +92,24 @@ export default function DonationScreen({
     numericAmount >= 10 &&
     numericAmount <= 100000;
 
+  const refreshChallenge = () => {
+    if (unlocked) return;
+    setChallenge(previous => {
+      const next = createChallenge();
+      if (next.first === previous.first && next.second === previous.second) {
+        const answer = next.answer === 35 ? 12 : next.answer + 1;
+        return { first: next.second + answer, second: next.second, answer };
+      }
+      return next;
+    });
+    setGateAnswer("");
+  };
+
   const unlock = () => {
     if (!gateAnswer.trim()) {
       Alert.alert(
         "উত্তর প্রয়োজন",
-        "Adult verification প্রশ্নটির উত্তর লিখুন।",
+        "যাচাইকরণের প্রশ্নটির উত্তর লিখুন।",
       );
       return;
     }
@@ -120,7 +132,7 @@ export default function DonationScreen({
     if (!validAmount) {
       Alert.alert(
         "সঠিক পরিমাণ দিন",
-        "Donation amount ৳10 থেকে ৳100,000-এর মধ্যে হতে হবে।",
+        "সহযোগিতার পরিমাণ ১০ থেকে ১,০০,০০০ টাকার মধ্যে হতে হবে।",
       );
       return;
     }
@@ -183,7 +195,7 @@ export default function DonationScreen({
                   <Text
                     style={styles.headerEyebrow}
                   >
-                    SUPPORT LEARNING
+                    শেখার পাশে থাকুন
                   </Text>
                   <Text style={styles.headerTitle}>
                     সহযোগিতা করুন
@@ -192,7 +204,7 @@ export default function DonationScreen({
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Parent area"
+                  accessibilityLabel="অভিভাবকের অংশ"
                   onPress={() =>
                     navigation.navigate(
                       "AdultGate",
@@ -234,12 +246,11 @@ export default function DonationScreen({
                         styles.gateTitleTablet,
                     ]}
                   >
-                    Parent verification
+                    অভিভাবক যাচাইকরণ
                   </Text>
 
                   <Text style={styles.gateMessage}>
-                    Payment option দেখার আগে বড়দের
-                    প্রশ্নটির উত্তর দিন।
+                    সহযোগিতার মাধ্যম দেখতে নিচের প্রশ্নটির উত্তর দিন।
                   </Text>
 
                   <View
@@ -257,9 +268,12 @@ export default function DonationScreen({
                           styles.questionTablet,
                       ]}
                     >
-                      {challenge.first} −{" "}
-                      {challenge.second} = ?
+                      {bengaliNumber(challenge.first)} −{" "}
+                      {bengaliNumber(challenge.second)} = ?
                     </Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel="নতুন অঙ্ক নিন" onPress={refreshChallenge} style={({pressed}) => [styles.refreshChallenge, pressed && styles.pressed]}>
+                      <Text style={styles.refreshChallengeText}>↻ নতুন অঙ্ক</Text>
+                    </Pressable>
                   </View>
 
                   <Text style={styles.fieldLabel}>
@@ -270,7 +284,7 @@ export default function DonationScreen({
                     value={gateAnswer}
                     onChangeText={(value) =>
                       setGateAnswer(
-                        value.replace(
+                        normalizeDigits(value).replace(
                           /[^0-9]/g,
                           "",
                         ),
@@ -284,7 +298,7 @@ export default function DonationScreen({
                     placeholderTextColor="#AAA1AE"
                     selectionColor="#7553BA"
                     style={styles.gateInput}
-                    accessibilityLabel="Adult verification answer"
+                    accessibilityLabel="যাচাইকরণের উত্তর"
                   />
 
                   <Pressable
@@ -311,7 +325,7 @@ export default function DonationScreen({
                     <Text
                       style={styles.unlockText}
                     >
-                      Donation option খুলুন
+                      সহযোগিতার মাধ্যম দেখুন
                     </Text>
 
                     <Text
@@ -330,9 +344,7 @@ export default function DonationScreen({
                     <Text
                       style={styles.gateNoteText}
                     >
-                      এই verification শিশুদের
-                      accidental payment action থেকে
-                      দূরে রাখে।
+                      শিশুদের অনিচ্ছাকৃত লেনদেন থেকে সুরক্ষিত রাখার জন্য এই যাচাইকরণ।
                     </Text>
                   </View>
                 </View>
@@ -350,7 +362,7 @@ export default function DonationScreen({
                       <Text
                         style={styles.heroEyebrow}
                       >
-                        VOLUNTARY SUPPORT
+                        স্বেচ্ছা সহযোগিতা
                       </Text>
                       <Text
                         style={[
@@ -369,8 +381,7 @@ export default function DonationScreen({
                         style={styles.heroText}
                       >
                         আপনার স্বেচ্ছা সহযোগিতা
-                        content, server এবং app
-                        maintenance-এ ব্যবহার হবে।
+                        পাঠ, সার্ভার ও অ্যাপের রক্ষণাবেক্ষণে ব্যবহার হবে।
                       </Text>
                     </View>
 
@@ -399,7 +410,7 @@ export default function DonationScreen({
                           styles.voluntaryText
                         }
                       >
-                        100% voluntary
+                        ১০০% স্বেচ্ছামূলক
                       </Text>
                     </View>
                   </View>
@@ -432,7 +443,7 @@ export default function DonationScreen({
                             styles.cardEyebrow
                           }
                         >
-                          YOUR IMPACT
+                          আপনার সহায়তা
                         </Text>
                         <Text
                           style={styles.cardTitle}
@@ -447,18 +458,18 @@ export default function DonationScreen({
                     >
                       <ImpactRow
                         icon="🧩"
-                        title="নতুন interactive lesson"
-                        text="শিশুবান্ধব activity ও game তৈরি।"
+                        title="নতুন ইন্টারঅ্যাকটিভ পাঠ"
+                        text="শিশুবান্ধব অনুশীলন ও খেলা তৈরি।"
                       />
                       <ImpactRow
                         icon="📚"
-                        title="Ad-free learning"
+                        title="বিজ্ঞাপনমুক্ত শেখা"
                         text="মনোযোগ নষ্ট না করে নিরাপদ শেখা।"
                       />
                       <ImpactRow
                         icon="☁️"
-                        title="Server ও content maintenance"
-                        text="Cloud data ও curriculum সচল রাখা।"
+                        title="সার্ভার ও পাঠের রক্ষণাবেক্ষণ"
+                        text="অনলাইন তথ্য ও পাঠ্যসূচি সচল রাখা।"
                         last
                       />
                     </View>
@@ -494,7 +505,7 @@ export default function DonationScreen({
                             styles.cardEyebrow
                           }
                         >
-                          DONATION AMOUNT
+                          সহযোগিতার পরিমাণ
                         </Text>
                         <Text
                           style={styles.cardTitle}
@@ -542,7 +553,7 @@ export default function DonationScreen({
                     <Text
                       style={styles.fieldLabel}
                     >
-                      Custom amount
+                      নিজের পছন্দের পরিমাণ
                     </Text>
 
                     <View
@@ -565,7 +576,7 @@ export default function DonationScreen({
                         editable={true}
                         onChangeText={(value) =>
                           setAmount(
-                            value.replace(
+                            normalizeDigits(value).replace(
                               /[^0-9]/g,
                               "",
                             ),
@@ -599,7 +610,7 @@ export default function DonationScreen({
                         styles.methodLabel,
                       ]}
                     >
-                      Payment method
+                      লেনদেনের মাধ্যম
                     </Text>
 
                     <View
@@ -980,6 +991,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
+  refreshChallenge: { minHeight: 48, paddingHorizontal: 20, marginTop: 10, backgroundColor: '#FFFFFF', borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  refreshChallengeText: { fontSize: 15, fontWeight: '800', color: '#5B3D9C' },
   questionCard: {
     width: "100%",
     alignItems: "center",

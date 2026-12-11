@@ -245,11 +245,11 @@ export const parentService = {
 
   async recoverLinkedChild(
     studentId: string,
-    newChildUserId: string,
+    recoveryToken: string,
   ) {
     await getParentUserId();
 
-    if (!studentId || !newChildUserId) {
+    if (!studentId || !recoveryToken) {
       throw new Error(
         "Child recovery information is incomplete.",
       );
@@ -257,11 +257,11 @@ export const parentService = {
 
     const { data, error } =
       await parentSupabase.rpc(
-        "recover_linked_child",
+        "recover_linked_child_secure",
         {
           p_student_id: studentId,
-          p_new_child_user_id:
-            newChildUserId,
+          p_recovery_token:
+            recoveryToken,
         },
       );
 

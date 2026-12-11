@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 import MimiCharacter from "./MimiCharacter";
 import MimiBubble from "../components/MimiBubble";
 
@@ -34,6 +34,8 @@ export default function QuizActivity({
 }:Props){
 
   const data = activity.payload;
+  const completionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const completing = useRef(false);
   const scale =
     useRef(
       new Animated.Value(0.8)
@@ -64,7 +66,7 @@ export default function QuizActivity({
 
 
 
-    Speech.speak(
+    void speakLearningVoice(
       "চলো দেখি তুমি কতটা শিখেছো",
       {
         language:"bn-BD",
@@ -73,6 +75,10 @@ export default function QuizActivity({
     );
 
 
+    return () => {
+      if (completionTimer.current !== null) clearTimeout(completionTimer.current);
+      void stopLearningVoice();
+    };
   },[]);
 
 
@@ -81,6 +87,7 @@ export default function QuizActivity({
   function answer(index:number){
 
 
+    if (completing.current) return;
     setSelected(index);
 
 
@@ -88,13 +95,14 @@ export default function QuizActivity({
     if(index === data.answer){
 
 
+      completing.current = true;
       setSuccess(true);
 
 
-      Speech.stop();
 
 
-      Speech.speak(
+
+      void speakLearningVoice(
         "দারুণ! তুমি সঠিক উত্তর দিয়েছো",
         {
           language:"bn-BD",
@@ -103,7 +111,7 @@ export default function QuizActivity({
       );
 
 
-      setTimeout(()=>{
+      completionTimer.current = setTimeout(()=>{
 
         onComplete();
 
@@ -114,10 +122,10 @@ export default function QuizActivity({
     }else{
 
 
-      Speech.stop();
 
 
-      Speech.speak(
+
+      void speakLearningVoice(
         "আবার চেষ্টা করো বন্ধু",
         {
           language:"bn-BD",

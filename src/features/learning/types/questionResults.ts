@@ -9,6 +9,8 @@ export type QuestionResult = {
   attemptsInRound: number;
   selectedOption?: number;
   selectedOptionHistory: number[];
+  // Null entries represent pre-upgrade attempts. IDs remain stable across retries.
+  selectedOptionAttemptIds?: (string | null)[];
   rewardGranted: boolean;
   updatedAt: string;
 };
@@ -19,6 +21,7 @@ export type QuizSummary = {
   needsRetry: number;
   unanswered: number;
   totalAttempts: number;
+  roundAttempts?: number;
 };
 
 export function createQuestionResult(): QuestionResult {
@@ -27,6 +30,7 @@ export function createQuestionResult(): QuestionResult {
     attempts: 0,
     attemptsInRound: 0,
     selectedOptionHistory: [],
+    selectedOptionAttemptIds: [],
     rewardGranted: false,
     updatedAt: new Date().toISOString(),
   };
@@ -41,17 +45,18 @@ export function normalizeQuestionResult(
     return fallback;
   }
 
+  const history = Array.isArray(value.selectedOptionHistory)
+    ? value.selectedOptionHistory : [];
+  const ids = Array.isArray(value.selectedOptionAttemptIds)
+    ? value.selectedOptionAttemptIds : [];
+  const valid = history.map((option, index) => ({ option, id: ids[index] }))
+    .filter(({ option }) => Number.isInteger(option) && option >= 0);
   return {
     ...fallback,
     ...value,
-    selectedOptionHistory: Array.isArray(
-      value.selectedOptionHistory,
-    )
-      ? value.selectedOptionHistory.filter(
-          (item): item is number =>
-            Number.isInteger(item) && item >= 0,
-        )
-      : [],
+    selectedOptionHistory: valid.map(({ option }) => option),
+    selectedOptionAttemptIds: valid.map(({ id }) =>
+      typeof id === "string" && /^[a-z0-9-]{12,120}$/.test(id) ? id : null),
   };
 }
 
@@ -64,6 +69,7 @@ export function summarizeQuestionResults(
   let needsRetry = 0;
   let unanswered = 0;
   let totalAttempts = 0;
+  let roundAttempts = 0;
 
   for (const questionId of questionIds) {
     const result = results[questionId];
@@ -74,6 +80,7 @@ export function summarizeQuestionResults(
     }
 
     totalAttempts += result.attempts;
+    roundAttempts += result.attemptsInRound;
 
     if (result.status === "correct") {
       correct += 1;
@@ -90,5 +97,6 @@ export function summarizeQuestionResults(
     needsRetry,
     unanswered,
     totalAttempts,
+    roundAttempts,
   };
 }

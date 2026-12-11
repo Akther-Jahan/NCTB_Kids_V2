@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 
 import MimiCharacter from "./MimiCharacter";
 
@@ -39,17 +39,13 @@ function speakText(
   onTalkingChange: (value: boolean) => void,
   language = "bn-BD",
 ) {
-  void Speech.stop();
-
-  Speech.speak(text, {
+  void speakLearningVoice(text, {
     language,
     rate: 0.74,
     pitch: 1.05,
     volume: 1,
     onStart: () => onTalkingChange(true),
-    onDone: () => onTalkingChange(false),
-    onStopped: () => onTalkingChange(false),
-    onError: () => onTalkingChange(false),
+    onFinish: () => onTalkingChange(false),
   });
 }
 
@@ -115,7 +111,7 @@ export default function AnimatedStoryActivity({
       clearInterval(typeTimer);
       clearTimeout(speechTimer);
       entranceAnimation.stop();
-      void Speech.stop();
+      void stopLearningVoice();
     };
   }, [
     activity.data.locale,
@@ -158,18 +154,14 @@ export default function AnimatedStoryActivity({
     outputRange: [0, 1],
   });
 
-  const characterSize = isTablet
-    ? 245
-    : isSmallPhone
-      ? 158
-      : 195;
+  const characterSize = isTablet ? 180 : isSmallPhone ? 110 : 135;
 
   const handleNext = () => {
     if (submitting) {
       return;
     }
 
-    void Speech.stop();
+    void stopLearningVoice();
 
     if (!isLastLine) {
       setLineIndex((current) => current + 1);
@@ -212,7 +204,7 @@ export default function AnimatedStoryActivity({
           style={styles.emptyButton}
         >
           <Text style={styles.emptyButtonText}>
-            পরেরটি
+            এই অংশ শেষ করি
           </Text>
         </Pressable>
       </View>
@@ -276,7 +268,7 @@ export default function AnimatedStoryActivity({
             <Text style={styles.talkingText}>
               {isTalking
                 ? "মিমি বলছে"
-                : "মিমি গাইড"}
+                : "মিমি"}
             </Text>
           </View>
         </View>
@@ -435,7 +427,7 @@ const styles = StyleSheet.create({
     marginLeft: 11,
   },
   headerEyebrow: {
-    fontSize: 8,
+    fontSize: 13,
     letterSpacing: 1.35,
     fontWeight: "900",
     color: "#94899A",
@@ -481,9 +473,9 @@ const styles = StyleSheet.create({
     position: "relative",
     width: "100%",
     overflow: "hidden",
-    marginTop: 13,
-    paddingTop: 10,
-    paddingBottom: 16,
+    marginTop: 10,
+    paddingTop: 4,
+    paddingBottom: 10,
     borderRadius: 29,
     backgroundColor: "#E4DAFA",
   },
@@ -511,7 +503,7 @@ const styles = StyleSheet.create({
   talkingBadge: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: -12,
+    marginTop: 0,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
@@ -523,7 +515,7 @@ const styles = StyleSheet.create({
     color: "#70E36B",
   },
   talkingText: {
-    fontSize: 8,
+    fontSize: 13,
     letterSpacing: 0.9,
     fontWeight: "900",
     color: "#FFFFFF",

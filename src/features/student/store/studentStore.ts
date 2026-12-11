@@ -1,17 +1,35 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 
-import { isSupabaseConfigured } from "../../../config/supabase";
+import { isSupabaseConfigured, supabase } from "../../../config/supabase";
 import { useGamificationStore } from "../../gamification/store/gamificationStore";
 import { useLessonSessionStore } from "../../learning/store/lessonSessionStore";
+import { useQuizSessionStore } from "../../lessons/store/quizSessionStore";
 import { parentService } from "../../parent/services/parentService";
-import { progressService } from "../../learning/services/progressService";
 import {
   studentService,
   type StudentRow,
 } from "../services/studentService";
 
 const STORAGE_KEY = "nctb_student_v2";
+const CACHED_STARTUP_CHECK_MS = 4000;
+
+// Only use this for reads. A late result must never mutate the stores.
+async function startupRead<T>(read: () => Promise<T>, deadline: number): Promise<T> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error("Startup cloud check timed out");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Startup cloud check timed out")), remaining);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 export type StudentProfile = {
   id: string;
@@ -185,81 +203,27 @@ async function readCachedStudent():
   }
 }
 
-async function resetLocalLearningState() {
+async function loadStudentLearningState(studentId?: string) {
   await Promise.all([
-    useGamificationStore
-      .getState()
-      .resetLocalProgress(),
-    useLessonSessionStore
-      .getState()
-      .resetAllSessions(),
+    useGamificationStore.getState().loadLocalProgress(studentId),
+    useLessonSessionStore.getState().loadSessions(studentId),
+    useQuizSessionStore.getState().load(studentId),
   ]);
 }
 
-async function saveRecoveredProgress(
-  row: StudentRow,
-) {
-  const localState =
-    useGamificationStore.getState();
-
-  const localCompletedChapterIds =
-    Object.keys(
-      localState.completedChapters,
-    );
-
-  // Recovery-এর আগে local completed chapters
-  // Supabase-এ upload করার চেষ্টা করবে।
-  for (const chapterId of localCompletedChapterIds) {
+async function prepareStudentLearningState(profile: StudentProfile) {
+  await loadStudentLearningState(profile.id);
+  // Never assign legacy shared data to a student without ownership evidence.
+  const existing = await AsyncStorage.getItem(`nctb_kids_local_progress_v2:${profile.id}`);
+  if (!existing && isSupabaseConfigured && !profile.id.startsWith("local-")) {
     try {
-      await progressService.completeChapter(
-        row.id,
-        chapterId,
-      );
-    } catch (syncError) {
-      console.warn(
-        `Recovery progress upload failed for chapter ${chapterId}`,
-        syncError,
-      );
+      const progress = await studentService.getRecoveryProgress(profile.id, profile.classLevel);
+      useGamificationStore.getState().replaceProgress(progress);
+      await useGamificationStore.getState().saveProgress();
+    } catch (error) {
+      console.warn("Cloud progress unavailable; local progress retained", error);
     }
   }
-
-  const cloudProgress =
-    await studentService.getRecoveryProgress(
-      row.id,
-      row.class_level,
-    );
-
-  const cloudHasProgress =
-    Object.keys(
-      cloudProgress.completedChapters,
-    ).length > 0 ||
-    cloudProgress.stars > 0;
-
-  const localHasProgress =
-    localCompletedChapterIds.length > 0 ||
-    localState.stars > 0;
-
-  // Cloud empty কিন্তু local progress থাকলে
-  // local progress delete করবে না।
-  if (
-    !cloudHasProgress &&
-    localHasProgress
-  ) {
-    console.warn(
-      "Cloud progress is empty. Local child progress was preserved.",
-    );
-    return;
-  }
-
-  await resetLocalLearningState();
-
-  useGamificationStore
-    .getState()
-    .replaceProgress(cloudProgress);
-
-  await useGamificationStore
-    .getState()
-    .saveProgress();
 }
 
 export const useStudentStore =
@@ -322,6 +286,7 @@ export const useStudentStore =
             );
         }
 
+        await prepareStudentLearningState(profile);
         await saveStudent(profile);
         set({ student: profile });
 
@@ -332,72 +297,99 @@ export const useStudentStore =
         const cached =
           await readCachedStudent();
 
-        if (cached) {
-          set({ student: cached });
-        }
-
         if (
           !isSupabaseConfigured ||
           cached?.id.startsWith(
             "local-",
           )
         ) {
+          if (cached) await prepareStudentLearningState(cached);
+          set({ student: cached });
+          return;
+        }
+
+        // Existing profiles get a bounded, read-only cloud check. New profiles
+        // and explicit recovery still use the normal authenticated flow.
+        if (cached) {
+          const deadline = Date.now() + CACHED_STARTUP_CHECK_MS;
+          let row: StudentRow | null;
+          try {
+            const session = await startupRead(() => supabase.auth.getSession(), deadline);
+            if (session.error) throw new Error(session.error.message);
+            const user = session.data.session?.user;
+            // Do not create a new anonymous identity as part of a timed read.
+            row = user
+              ? await startupRead(() => studentService.findChildDeviceStudent(user.id), deadline)
+              : null;
+          } catch {
+            // Same offline fallback as before, without a second cloud request.
+            await loadStudentLearningState(cached.id);
+            set({ student: cached });
+            if (__DEV__) console.log("Startup: cached student (cloud unavailable)");
+            return;
+          }
+
+          if (row) {
+            const verifiedRow = row;
+            let parentLinked = cached.id === verifiedRow.id && cached.parentLinked;
+            try {
+              parentLinked = await startupRead(() => studentService.hasParentLink(verifiedRow.id), deadline);
+            } catch {
+              // Parent status is display metadata, not an authorization check.
+            }
+            const profile = mapStudentRow(
+              verifiedRow, parentLinked,
+              cached.id === verifiedRow.id ? cached.recoveryAcknowledged : false,
+            );
+            // When identity changes, keep the normal recovery hydration path.
+            // For the same verified student, use existing local data first.
+            if (profile.id !== cached.id) {
+              await prepareStudentLearningState(profile);
+            } else {
+              await loadStudentLearningState(profile.id);
+              const existing = await AsyncStorage.getItem(`nctb_kids_local_progress_v2:${profile.id}`);
+              if (!existing) {
+                try {
+                  const progress = await startupRead(
+                    () => studentService.getRecoveryProgress(profile.id, profile.classLevel),
+                    deadline,
+                  );
+                  useGamificationStore.getState().replaceProgress(progress);
+                  await useGamificationStore.getState().saveProgress();
+                } catch {
+                  if (__DEV__) console.log("Startup: cloud progress unavailable; local data retained");
+                }
+              }
+            }
+            await saveStudent(profile);
+            set({ student: profile });
+            if (__DEV__) console.log("Startup: verified student");
+            return;
+          }
+
+          // A successful lookup with no session/link is not a network failure.
+          // Do not reopen the cached account; keep its scoped learning files.
+          await AsyncStorage.removeItem(STORAGE_KEY);
+          await loadStudentLearningState();
+          set({ student: null });
           return;
         }
 
         try {
-          const user =
-            await studentService
-              .ensureSession();
-
-          let row = cached
-            ? await studentService
-                .getStudent(cached.id)
-            : null;
-
+          const user = await studentService.ensureSession();
+          const row = await studentService.findChildDeviceStudent(user.id);
           if (!row) {
-            row =
-              await studentService
-                .findChildDeviceStudent(
-                  user.id,
-                );
-          }
-
-          if (!row) {
-            await AsyncStorage.removeItem(
-              STORAGE_KEY,
-            );
+            await AsyncStorage.removeItem(STORAGE_KEY);
+            await loadStudentLearningState();
             set({ student: null });
             return;
           }
-
-          const parentLinked =
-            await studentService
-              .hasParentLink(row.id);
-
-          const profile =
-            mapStudentRow(
-              row,
-              parentLinked,
-              cached
-                ?.recoveryAcknowledged ??
-                false,
-            );
-
+          const parentLinked = await studentService.hasParentLink(row.id);
+          const profile = mapStudentRow(row, parentLinked, false);
+          await prepareStudentLearningState(profile);
           await saveStudent(profile);
           set({ student: profile });
         } catch (error) {
-          if (cached) {
-            console.warn(
-              "Cloud student refresh failed; using cached profile.",
-              error,
-            );
-            return;
-          }
-
-          await AsyncStorage.removeItem(
-            STORAGE_KEY,
-          );
           set({ student: null });
           throw error;
         }
@@ -424,10 +416,6 @@ export const useStudentStore =
           await studentService
             .hasParentLink(row.id);
 
-        await saveRecoveredProgress(
-          row,
-        );
-
         const profile =
           mapStudentRow(
             row,
@@ -435,6 +423,7 @@ export const useStudentStore =
             true,
           );
 
+        await prepareStudentLearningState(profile);
         await saveStudent(profile);
 
         set({ student: profile });
@@ -451,14 +440,12 @@ export const useStudentStore =
           );
         }
 
-        const childUser =
-          await studentService
-            .ensureSession();
+        const recoveryToken = await studentService.issueRecoveryToken();
 
         await parentService
           .recoverLinkedChild(
             studentId,
-            childUser.id,
+            recoveryToken,
           );
 
         const row =
@@ -471,10 +458,6 @@ export const useStudentStore =
           );
         }
 
-        await saveRecoveredProgress(
-          row,
-        );
-
         const profile =
           mapStudentRow(
             row,
@@ -482,6 +465,7 @@ export const useStudentStore =
             true,
           );
 
+        await prepareStudentLearningState(profile);
         await saveStudent(profile);
 
         set({ student: profile });
@@ -549,7 +533,7 @@ export const useStudentStore =
           AsyncStorage.removeItem(
             STORAGE_KEY,
           ),
-          resetLocalLearningState(),
+          loadStudentLearningState(),
         ]);
 
         set({ student: null });

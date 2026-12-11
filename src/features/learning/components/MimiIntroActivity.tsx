@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 
 import type { Activity } from "../data/curriculum";
 import MimiCharacter from "./MimiCharacter";
@@ -26,17 +26,13 @@ function speakBangla(
   text: string,
   onTalkingChange: (value: boolean) => void,
 ) {
-  void Speech.stop();
-
-  Speech.speak(text, {
+  void speakLearningVoice(text, {
     language: "bn-BD",
     rate: 0.72,
     pitch: 1.08,
     volume: 1,
     onStart: () => onTalkingChange(true),
-    onDone: () => onTalkingChange(false),
-    onStopped: () => onTalkingChange(false),
-    onError: () => onTalkingChange(false),
+    onFinish: () => onTalkingChange(false),
   });
 }
 
@@ -125,7 +121,7 @@ export default function MimiIntroActivity({
       entranceAnimation.stop();
       pulseAnimation.stop();
       sparkleAnimation.stop();
-      void Speech.stop();
+      void stopLearningVoice();
     };
   }, [buttonPulse, cardEntrance, fullSpeech, sparkle]);
 
@@ -156,7 +152,7 @@ export default function MimiIntroActivity({
     }
 
     setStarted(true);
-    void Speech.stop();
+    void stopLearningVoice();
 
     Animated.sequence([
       Animated.timing(buttonPulse, {

@@ -1,3 +1,4 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
 import React, {
   useEffect,
   useMemo,
@@ -267,9 +268,7 @@ export default function MatchingActivity({
     }
   };
 
-  const characterSize = isTablet
-    ? 205
-    : 150;
+  const characterSize = isTablet ? 112 : width < 360 ? 84 : 92;
 
   return (
     <View style={styles.container}>
@@ -297,15 +296,14 @@ export default function MatchingActivity({
 
         <View style={styles.counterBadge}>
           <Text style={styles.counterText}>
-            {matched.length}/
-            {data.pairs.length}
+            {`${matched.length}/${data.pairs.length}`}
           </Text>
         </View>
       </View>
 
       <View style={styles.attemptRow}>
-        <Text style={styles.attemptText}>TRY {Math.min(localAttempts + 1, limit)}/{limit}</Text>
-        {continueUnlocked && !completedRef.current ? <Text style={styles.unlockedText}>Next unlocked ✓</Text> : null}
+        <Text style={styles.attemptText}>চেষ্টা {bengaliNumber(Math.min(localAttempts + 1, limit))}/{bengaliNumber(limit)}</Text>
+        {continueUnlocked && !completedRef.current ? <Text style={styles.unlockedText}>পরের ধাপ খুলেছে ✓</Text> : null}
       </View>
 
       <View style={styles.progressTrack}>
@@ -333,24 +331,11 @@ export default function MatchingActivity({
           size={characterSize}
         />
 
-        <View style={styles.guideBadge}>
-          <Text style={styles.guideDot}>
-            ●
-          </Text>
-
-          <Text style={styles.guideText}>
-            মিমি গাইড
-          </Text>
-        </View>
-
         <View style={styles.promptCard}>
-          <Text style={styles.promptIcon}>
-            🎯
-          </Text>
 
           <View style={styles.promptCopy}>
             <Text style={styles.promptLabel}>
-              তোমার mission
+              তোমার কাজ
             </Text>
 
             <Text style={styles.promptText}>
@@ -429,7 +414,7 @@ export default function MatchingActivity({
 
                 <Text style={styles.cardStatus}>
                   {isMatched
-                    ? "✓ মিলেছে"
+                    ? `✓ ${index + 1} মিলেছে`
                     : isSelected
                       ? "নির্বাচিত"
                       : "ছবি"}
@@ -437,23 +422,6 @@ export default function MatchingActivity({
               </Pressable>
             );
           })}
-        </View>
-
-        <View style={styles.linkColumn}>
-          {data.pairs.map((_, index) => (
-            <View
-              key={`link-${index}`}
-              style={[
-                styles.linkDot,
-                matched.includes(index) &&
-                  styles.linkDotMatched,
-              ]}
-            >
-              <Text style={styles.linkText}>
-                ↔
-              </Text>
-            </View>
-          ))}
         </View>
 
         <View style={styles.column}>
@@ -499,7 +467,7 @@ export default function MatchingActivity({
                     style={styles.cardStatus}
                   >
                     {isMatched
-                      ? "✓ মিলেছে"
+                      ? `✓ ${choice.pairIndex + 1} মিলেছে`
                       : isSelected
                         ? "নির্বাচিত"
                         : "শব্দ"}
@@ -609,13 +577,13 @@ const styles = StyleSheet.create({
   },
 
   counterText: {
-    fontSize: 11,
+    fontSize: 16,
     fontWeight: "900",
     color: "#7653BD",
   },
 
   attemptRow: { width: "100%", marginTop: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  attemptText: { fontSize: 11, fontWeight: "900", color: "#7653BD" },
+  attemptText: { fontSize: 13, fontWeight: "900", color: "#7653BD" },
   unlockedText: { fontSize: 11, fontWeight: "900", color: "#287DA4" },
   progressTrack: {
     width: "100%",
@@ -632,17 +600,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#7653BD",
   },
 
-  stage: {
-    position: "relative",
-    width: "100%",
-    alignItems: "center",
-    overflow: "hidden",
-    marginTop: 13,
-    paddingTop: 7,
-    paddingBottom: 15,
-    borderRadius: 29,
-    backgroundColor: "#E5DBFA",
-  },
+  stage: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, padding: 8, borderRadius: 24, backgroundColor: "#E5DBFA", overflow: "hidden" },
 
   orbOne: {
     position: "absolute",
@@ -684,20 +642,16 @@ const styles = StyleSheet.create({
   },
 
   guideText: {
-    fontSize: 8,
+    fontSize: 13,
     fontWeight: "900",
     color: "#FFFFFF",
   },
 
-  promptCard: {
-    width: "92%",
-    flexDirection: "row",
+  promptCard: { flex: 1, minWidth: 0, flexDirection: "row",
     alignItems: "center",
-    marginTop: 11,
     padding: 13,
     borderRadius: 21,
-    backgroundColor: "#FFFFFF",
-  },
+    backgroundColor: "#FFFFFF", },
 
   promptIcon: {
     fontSize: 21,
@@ -709,7 +663,7 @@ const styles = StyleSheet.create({
   },
 
   promptLabel: {
-    fontSize: 8,
+    fontSize: 13,
     fontWeight: "900",
     color: "#968C9B",
   },
@@ -803,22 +757,13 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 
-  pictureCircle: {
-    width: 55,
-    height: 55,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 18,
-    backgroundColor: "#FFF0C5",
-  },
+  pictureCircle: { minWidth: 62, minHeight: 62, padding: 4, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: "#FFF0C5" },
 
   pictureCircleMatched: {
     backgroundColor: "#D5F0DC",
   },
 
-  emoji: {
-    fontSize: 34,
-  },
+  emoji: { fontSize: 38, includeFontPadding: true, textAlign: "center" },
 
   word: {
     fontSize: 17,

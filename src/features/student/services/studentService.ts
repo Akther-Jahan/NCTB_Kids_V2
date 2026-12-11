@@ -103,6 +103,16 @@ export const studentService = {
     return data.user;
   },
 
+  async issueRecoveryToken() {
+    await this.ensureSession();
+    const { data, error } = await supabase.rpc("issue_child_recovery_token");
+    throwSupabaseError(error);
+    if (typeof data !== "string" || !/^[0-9a-f]{64}$/.test(data)) {
+      throw new Error("Device recovery token could not be created.");
+    }
+    return data;
+  },
+
   async createStudent(
     classLevel: number,
     nickname = "তুমি",

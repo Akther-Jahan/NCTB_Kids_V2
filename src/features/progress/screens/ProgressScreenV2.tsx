@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { env } from "../../../config/env";
 import type { ScreenProps } from "../../../navigation/routes";
 import { getSubjects } from "../../learning/data/curriculum";
 import { speakQuizSummary } from "../../learning/services/learningVoice";
@@ -37,9 +38,16 @@ export default function ProgressScreenV2(
     (state) => state.sessions,
   );
   const [open, setOpen] = useState(false);
+  const [selection, setSelection] = useState<number | null>(null);
+  const selectedClass = selection ?? classLevel;
+  const [remoteTitles, setRemoteTitles] = useState<Record<number, Record<string, string>>>({});
+  const onChapterTitles = useCallback((id: number, titles: Record<string, string>) => {
+    setRemoteTitles((old) => ({ ...old, [id]: titles }));
+  }, []);
 
   const titleByChapter = useMemo(() => {
-    const entries = getSubjects(classLevel).flatMap(
+    if (env.USE_REMOTE_CURRICULUM) return remoteTitles[selectedClass] ?? {};
+    const entries = getSubjects(selectedClass).flatMap(
       (subject) =>
         subject.chapters.map((chapter) => [
           chapter.id,
@@ -51,13 +59,14 @@ export default function ProgressScreenV2(
       string,
       string
     >;
-  }, [classLevel]);
+  }, [selectedClass, remoteTitles]);
 
   const incomplete = useMemo<IncompleteChapter[]>(
     () =>
       Object.values(sessions)
         .filter(
           (session) =>
+            Object.prototype.hasOwnProperty.call(titleByChapter, session.chapterId) &&
             Boolean(session.lessonCompletedAt) &&
             Object.keys(session.questionResults).length > 0,
         )
@@ -97,32 +106,13 @@ export default function ProgressScreenV2(
 
   return (
     <View style={styles.root}>
-      <ProgressScreen {...props} />
-
-      {remainingTotal > 0 ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${remainingTotal}টি quiz প্রশ্ন আবার করতে হবে`}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [
-            styles.floatingButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <View style={styles.floatingIcon}>
-            <Text style={styles.floatingIconText}>🔁</Text>
-          </View>
-          <View style={styles.floatingCopy}>
-            <Text style={styles.floatingEyebrow}>
-              MIMI PRACTICE
-            </Text>
-            <Text style={styles.floatingTitle}>
-              {remainingTotal}টি Quiz বাকি
-            </Text>
-          </View>
-          <Text style={styles.floatingArrow}>›</Text>
-        </Pressable>
-      ) : null}
+      <ProgressScreen {...props} key={selectedClass}
+        selectedClass={selectedClass}
+        onClassChange={(value) => { setOpen(false); setSelection(value); }}
+        onChapterTitles={onChapterTitles}
+        remainingCount={remainingTotal}
+        onOpenRetry={() => setOpen(true)}
+      />
 
       <Modal
         visible={open}
@@ -138,10 +128,10 @@ export default function ProgressScreenV2(
               <View style={styles.sheetHeader}>
                 <View style={styles.sheetHeaderCopy}>
                   <Text style={styles.sheetEyebrow}>
-                    PRACTICE NEEDED
+                    আরও অনুশীলন
                   </Text>
                   <Text style={styles.sheetTitle}>
-                    বাকি Quiz আবার করি
+                    বাকি অনুশীলন আবার করি
                   </Text>
                   <Text style={styles.sheetSubtitle}>
                     সঠিক করা প্রশ্নগুলো আর দিতে হবে না।
@@ -171,7 +161,7 @@ export default function ProgressScreenV2(
                           {item.title}
                         </Text>
                         <Text style={styles.lessonDone}>
-                          Lesson: সম্পন্ন ✅
+                          পাঠ সম্পন্ন ✅
                         </Text>
                       </View>
 
@@ -193,7 +183,7 @@ export default function ProgressScreenV2(
 
                     <View style={styles.statsRow}>
                       <MiniStat
-                        label="Quiz"
+                        label="সঠিক উত্তর"
                         value={`${item.correct}/${item.total}`}
                       />
                       <MiniStat
@@ -240,7 +230,7 @@ export default function ProgressScreenV2(
                       ]}
                     >
                       <Text style={styles.retryText}>
-                        🔁 বাকি Quiz আবার করি
+                        🔁 বাকি অনুশীলন আবার করি
                       </Text>
                     </Pressable>
                   </View>

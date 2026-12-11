@@ -1,6 +1,5 @@
 import React, {
   useCallback,
-  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -15,6 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Speech from "expo-speech";
 
@@ -64,6 +64,7 @@ function getSubjectStyle(subject: Subject): SubjectStyle {
 
 export default function SubjectSelectionScreen({
   navigation,
+  route,
 }: ScreenProps<"Subjects">) {
   const { width, height } = useWindowDimensions();
 
@@ -85,7 +86,8 @@ export default function SubjectSelectionScreen({
     (state) => Object.keys(state.completedChapters).length,
   );
 
-  const classId = student?.classLevel ?? 1;
+  const requestedClass = route.params?.classId ?? student?.classLevel ?? 1;
+  const classId = [1, 2, 3].includes(requestedClass) ? requestedClass : 1;
 
   const subjects: Subject[] = useMemo(
     () =>
@@ -134,16 +136,16 @@ export default function SubjectSelectionScreen({
     });
   }, [guideMessage]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      speakGuide();
-    }, 600);
-
-    return () => {
-      clearTimeout(timer);
-      void Speech.stop();
-    };
-  }, [speakGuide]);
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(speakGuide, 600);
+      return () => {
+        clearTimeout(timer);
+        void Speech.stop();
+        setSpeaking(false);
+      };
+    }, [speakGuide]),
+  );
 
   const openStudentId = () => {
     if (!student) {
@@ -151,7 +153,7 @@ export default function SubjectSelectionScreen({
     }
 
     Alert.alert(
-      "Student ID",
+      "শিক্ষার্থী আইডি",
       `${student.studentCode}\n\n${
         student.parentLinked
           ? "এই profile Parent account-এর সঙ্গে যুক্ত আছে।"
@@ -196,6 +198,17 @@ export default function SubjectSelectionScreen({
               { maxWidth },
             ]}
           >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="শ্রেণি বেছে নেওয়ার তালিকায় ফিরি"
+              onPress={() => {
+                void Speech.stop();
+                navigation.popTo("ClassSelection");
+              }}
+              style={({ pressed }) => [styles.classBack, pressed && styles.pressed]}
+            >
+              <Text style={styles.classBackText}>← শ্রেণি বেছে নিই</Text>
+            </Pressable>
             <View style={styles.header}>
               <View style={styles.brand}>
                 <Image
@@ -226,7 +239,7 @@ export default function SubjectSelectionScreen({
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Parent area"
+                  accessibilityLabel="বড়দের জন্য"
                   onPress={() =>
                     navigation.navigate("AdultGate", {
                       destination: "parent",
@@ -307,7 +320,7 @@ export default function SubjectSelectionScreen({
             {student ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Student ID ${student.studentCode}`}
+                accessibilityLabel={`শিক্ষার্থী আইডি ${student.studentCode}`}
                 onPress={openStudentId}
                 style={({ pressed }) => [
                   styles.studentIdCard,
@@ -319,7 +332,7 @@ export default function SubjectSelectionScreen({
                 </View>
 
                 <View style={styles.idContent}>
-                  <Text style={styles.idLabel}>STUDENT ID</Text>
+                  <Text style={styles.idLabel}>শিক্ষার্থী আইডি</Text>
                   <Text
                     style={styles.idValue}
                     numberOfLines={1}
@@ -480,6 +493,12 @@ export default function SubjectSelectionScreen({
 }
 
 const styles = StyleSheet.create({
+  classBack: {
+    alignSelf: "flex-start", minHeight: 56, justifyContent: "center",
+    paddingHorizontal: 18, marginBottom: 12, borderRadius: 20,
+    backgroundColor: "#EEE6FF",
+  },
+  classBackText: { fontSize: 19, fontWeight: "900", color: "#5B3D9C" },
   safe: {
     flex: 1,
     backgroundColor: "#F6F3F8",

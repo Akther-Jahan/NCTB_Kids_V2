@@ -21,6 +21,8 @@ import {
 } from "../services/learningVoice";
 import MimiCharacter from "./MimiCharacter";
 import RewardToast from "./RewardToast";
+import { ActivityButton, ActivityHeader, ActivityHint } from "./ui";
+import { palette } from "../../../theme/theme";
 
 type SubmitResult = {
   question: QuestionResult;
@@ -123,7 +125,7 @@ export default function QuizBattleActivity({
       clearTimeout(timer);
       void stopLearningVoice();
     };
-  }, [entrance, prompt]);
+  }, [entrance, prompt, locale]);
 
   useEffect(() => {
     if (!result) {
@@ -148,11 +150,7 @@ export default function QuizBattleActivity({
     outputRange: [-10, 0, 10],
   });
 
-  const characterSize = isTablet
-    ? 205
-    : isSmallPhone
-      ? 125
-      : 155;
+  const characterSize = isTablet ? 112 : width < 360 ? 84 : 92;
 
   const helperText = useMemo(() => {
     if (correct) {
@@ -322,54 +320,13 @@ export default function QuizBattleActivity({
         }
       />
 
-      <View style={styles.header}>
-        <View style={styles.headerIcon}>
-          <Text style={styles.headerIconText}>
-            ⚔️
-          </Text>
-        </View>
-
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>
-            মজার কুইজ
-          </Text>
-          <Text
-            style={[
-              styles.title,
-              isTablet && styles.titleTablet,
-            ]}
-          >
-            সঠিক উত্তর খুঁজে নাও
-          </Text>
-        </View>
-
-        <View style={styles.attemptBadge}>
-          <Text style={styles.attemptLabel}>
-            TRY
-          </Text>
-          <Text style={styles.attemptValue}>
-            {Math.min(localAttempts + 1, limit)}/{limit}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            {
-              width: correct
-                ? "100%"
-                : `${Math.max(
-                    20,
-                    Math.round(
-                      (localAttempts / limit) * 100,
-                    ),
-                  )}%`,
-            },
-          ]}
-        />
-      </View>
+      <ActivityHeader
+        icon="⚔️"
+        subtitle="মজার কুইজ"
+        title="সঠিক উত্তর খুঁজে নাও"
+        attempts={localAttempts}
+        maxAttempts={limit}
+      />
 
       <View style={styles.stage}>
         <MimiCharacter
@@ -407,6 +364,8 @@ export default function QuizBattleActivity({
             </View>
 
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="প্রশ্নটি শুনি"
               onPress={() =>
                 void speakLearningVoice(prompt, { language: locale })
               }
@@ -448,6 +407,8 @@ export default function QuizBattleActivity({
           return (
             <Pressable
               key={`${option}-${index}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected, disabled: correct }}
               disabled={correct}
               onPress={() => choose(index)}
               style={({ pressed }) => [
@@ -508,65 +469,31 @@ export default function QuizBattleActivity({
       </View>
 
       {!correct ? (
-        <Pressable
+        <ActivityButton
+          title="জমা দাও"
+          variant="success"
           disabled={selected === null}
           onPress={submit}
-          style={({ pressed }) => [
-            styles.submitButton,
-            selected === null &&
-              styles.submitButtonDisabled,
-            pressed &&
-              selected !== null &&
-              styles.pressed,
-          ]}
-        >
-          <Text style={styles.submitText}>
-            জমা দাও
-          </Text>
-        </Pressable>
+          style={styles.fullSubmitButton}
+        />
       ) : null}
 
-      <View
-        style={[
-          styles.feedbackCard,
-          correct && styles.feedbackSuccess,
-          canGoNext &&
-            !correct &&
-            styles.feedbackRetry,
-        ]}
-      >
-        <Text style={styles.feedbackIcon}>
-          {correct
-            ? "🏆"
+      <ActivityHint
+        message={helperText}
+        title={
+          correct
+            ? "সঠিক উত্তর!"
             : canGoNext
-              ? "🔁"
-              : "💡"}
-        </Text>
-
-        <View style={styles.feedbackCopy}>
-          <Text style={styles.feedbackTitle}>
-            {correct
-              ? "সঠিক উত্তর!"
-              : canGoNext
-                ? "পরে আবার করব"
-                : localAttempts > 0
-                  ? "মিমির ইঙ্গিত"
-                  : "প্রস্তুত?"}
-          </Text>
-          <Text style={styles.feedbackText}>
-            {helperText}
-          </Text>
-        </View>
-
-        <Pressable
-          onPress={() =>
-            void speakLearningVoice(helperText)
-          }
-          style={styles.feedbackListen}
-        >
-          <Text>🔊</Text>
-        </Pressable>
-      </View>
+              ? "পরে আবার করব"
+              : localAttempts > 0
+                ? "মিমির ইঙ্গিত"
+                : "প্রস্তুত?"
+        }
+        variant={correct ? "success" : canGoNext ? "retry" : "hint"}
+        onListen={() =>
+          void speakLearningVoice(helperText, { language: "bn-BD" })
+        }
+      />
     </Animated.View>
   );
 }
@@ -588,7 +515,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 16,
-    backgroundColor: "#7653BD",
+    backgroundColor: palette.brand,
   },
   headerIconText: {
     fontSize: 22,
@@ -641,17 +568,9 @@ const styles = StyleSheet.create({
   progressFill: {
     height: "100%",
     borderRadius: 4,
-    backgroundColor: "#7653BD",
+    backgroundColor: palette.brand,
   },
-  stage: {
-    width: "100%",
-    alignItems: "center",
-    marginTop: 13,
-    paddingTop: 8,
-    paddingBottom: 14,
-    borderRadius: 28,
-    backgroundColor: "#E5DBFA",
-  },
+  stage: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, padding: 8, borderRadius: 24, backgroundColor: "#E5DBFA", overflow: "hidden" },
   optionCard:{
      minHeight:62,
      borderRadius:24,
@@ -666,15 +585,11 @@ const styles = StyleSheet.create({
      alignItems:"center"
 },
 
-  questionCard: {
-    width: "92%",
-    marginTop: 10,
-    padding: 16,
-    borderRadius: 24,
+  questionCard: { flex: 1, minWidth: 0, padding: 12,
+    borderRadius: 20,
     backgroundColor: "#FFFFFF",
     borderWidth: 2,
-    borderColor: "#E8E2EA",
-  },
+    borderColor: "#E8E2EA", },
 
   questionCardCorrect: {
     borderColor: "#78C96A",
@@ -700,7 +615,7 @@ const styles = StyleSheet.create({
     color: "#77707C",
   },
   listenButton: {
-    minHeight: 36,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
@@ -729,8 +644,8 @@ const styles = StyleSheet.create({
   },
   optionList: {
     width: "100%",
-    marginTop: 15,
-    gap: 9,
+    marginTop: 12,
+    gap: 8,
   },
   option: {
     minHeight: 58,
@@ -765,7 +680,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#EEEAF1",
   },
   optionLetterSelected: {
-    backgroundColor: "#7653BD",
+    backgroundColor: palette.brand,
   },
   optionLetterCorrect: {
     backgroundColor: "#68B75C",
@@ -793,6 +708,13 @@ const styles = StyleSheet.create({
   optionVoice: {
     marginLeft: 8,
     fontSize: 16,
+  },
+  fullSubmitButton: {
+    width: "100%",
+    alignSelf: "stretch",
+    minHeight: 56,
+    marginTop: 12,
+    borderRadius: 28,
   },
   submitButton: {
     height: 60,

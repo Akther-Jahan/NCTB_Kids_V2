@@ -1,3 +1,5 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
+import LearningImage from "./ui/LearningImage";
 import React, {
   useEffect,
   useRef,
@@ -5,14 +7,13 @@ import React, {
 } from "react";
 import {
   Animated,
-  Image,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 
 import MimiCharacter from "./MimiCharacter";
 
@@ -35,14 +36,7 @@ type Props = {
 };
 
 function speakText(text: string, language = "bn-BD") {
-  void Speech.stop();
-
-  Speech.speak(text, {
-    language,
-    rate: 0.74,
-    pitch: 1.05,
-    volume: 1,
-  });
+  void speakLearningVoice(text, { language, rate: 0.74, pitch: 1.05 });
 }
 
 export default function DragGameActivity({
@@ -58,6 +52,7 @@ export default function DragGameActivity({
 
   const onCompleteRef = useRef(onComplete);
   const completedRef = useRef(false);
+  const completionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const entrance = useRef(
     new Animated.Value(0),
@@ -123,13 +118,15 @@ export default function DragGameActivity({
 
     return () => {
       clearTimeout(timer);
+      if (completionTimer.current) clearTimeout(completionTimer.current);
       entranceAnimation.stop();
       pulseAnimation.stop();
-      void Speech.stop();
+      void stopLearningVoice();
     };
   }, [
     data.items.length,
     data.prompt,
+    data.locale,
     entrance,
     itemPulse,
   ]);
@@ -153,10 +150,10 @@ export default function DragGameActivity({
     : 100;
 
   const characterSize = isTablet
-    ? 210
+    ? 112
     : isSmallPhone
-      ? 128
-      : 155;
+      ? 84
+      : 92;
 
   const completeItem = (
     item: DragItem,
@@ -192,7 +189,7 @@ export default function DragGameActivity({
       completedRef.current = true;
       setCompleted(true);
 
-      setTimeout(() => {
+      completionTimer.current = setTimeout(() => {
         speakText(
           "দারুণ! সবগুলো জিনিস সঠিক জায়গায় পৌঁছে গেছে।",
         );
@@ -236,7 +233,7 @@ export default function DragGameActivity({
 
         <View style={styles.counterBadge}>
           <Text style={styles.counterText}>
-            {doneIndices.length}/
+            {bengaliNumber(doneIndices.length)}/
             {data.items.length}
           </Text>
         </View>
@@ -265,16 +262,6 @@ export default function DragGameActivity({
           }
           size={characterSize}
         />
-
-        <View style={styles.guideBadge}>
-          <Text style={styles.guideDot}>
-            ●
-          </Text>
-
-          <Text style={styles.guideText}>
-            মিমি গাইড
-          </Text>
-        </View>
 
         <View style={styles.promptCard}>
           <View style={styles.promptIcon}>
@@ -324,7 +311,7 @@ export default function DragGameActivity({
 
         <View style={styles.xpBadge}>
           <Text style={styles.xpText}>
-            +{data.items.length * 5} XP
+            +{bengaliNumber(data.items.length * 5)} অভিজ্ঞতা পয়েন্ট
           </Text>
         </View>
       </View>
@@ -383,7 +370,7 @@ export default function DragGameActivity({
                   ]}
                 >
                   {item.imageUrl ? (
-                    <Image
+                    <LearningImage
                       source={{ uri: item.imageUrl }}
                       style={styles.itemImage}
                       resizeMode="contain"
@@ -444,7 +431,7 @@ export default function DragGameActivity({
                   ]}
                 >
                   <Text style={styles.targetLabel}>
-                    DESTINATION
+                    গন্তব্য
                   </Text>
 
                   <Text
@@ -500,7 +487,7 @@ export default function DragGameActivity({
           </View>
 
           <Text style={styles.successXp}>
-            +{data.items.length * 5} XP
+            +{bengaliNumber(data.items.length * 5)} অভিজ্ঞতা পয়েন্ট
           </Text>
         </View>
       ) : (
@@ -609,8 +596,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     overflow: "hidden",
     marginTop: 13,
-    paddingTop: 7,
-    paddingBottom: 15,
+    flexDirection: "row",
+    padding: 8,
+    gap: 6,
     borderRadius: 29,
     backgroundColor: "#E5DBFA",
   },
@@ -661,11 +649,11 @@ const styles = StyleSheet.create({
   },
 
   promptCard: {
-    width: "92%",
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 11,
-    padding: 13,
+    marginTop: 0,
+    padding: 8,
     borderRadius: 21,
     backgroundColor: "#FFFFFF",
   },
@@ -696,8 +684,8 @@ const styles = StyleSheet.create({
 
   promptText: {
     marginTop: 3,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 16,
+    lineHeight: 23,
     fontWeight: "900",
     color: "#2C2630",
   },
@@ -751,7 +739,7 @@ const styles = StyleSheet.create({
 
   itemCard: {
     width: "100%",
-    minHeight: 105,
+    minHeight: 86,
     flexDirection: "row",
     alignItems: "center",
     padding: 11,
@@ -775,8 +763,8 @@ const styles = StyleSheet.create({
   },
 
   emojiCircle: {
-    width: 70,
-    height: 70,
+    width: 54,
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 23,
@@ -788,14 +776,14 @@ const styles = StyleSheet.create({
   },
 
   itemImage: {
-    width: 58,
-    height: 58,
+    width: 46,
+    height: 46,
     borderRadius: 14,
   },
   itemLabel: {
     maxWidth: 92,
     marginHorizontal: 8,
-    fontSize: 13,
+    fontSize: 20,
     fontWeight: "900",
     color: "#3A3042",
     textAlign: "center",
@@ -864,7 +852,7 @@ const styles = StyleSheet.create({
   },
 
   targetLabel: {
-    fontSize: 7,
+    fontSize: 12,
     letterSpacing: 0.8,
     fontWeight: "900",
     color: "#978C9B",
@@ -884,7 +872,7 @@ const styles = StyleSheet.create({
 
   targetStatus: {
     marginTop: 5,
-    fontSize: 7,
+    fontSize: 12,
     fontWeight: "900",
     color: "#8A7F8E",
   },

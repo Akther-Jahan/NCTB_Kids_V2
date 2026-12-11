@@ -1,3 +1,5 @@
+import { achievements, getAchievementIds, getCompletionStreak } from "../../gamification/utils/achievements";
+import { bengaliNumber } from "../../../utils/bengaliNumber";
 import React, {
   useCallback,
   useEffect,
@@ -15,7 +17,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import DashboardSafeArea from "../../../components/ui/DashboardSafeArea";
+import DashboardRing from "../../../components/ui/DashboardRing";
 import * as Speech from "expo-speech";
 
 import { BottomNav } from "../../../components/BottomNav";
@@ -33,7 +36,18 @@ import { useStudentStore } from "../../student/store/studentStore";
 
 export default function ProgressScreen({
   navigation,
-}: ScreenProps<"Progress">) {
+  selectedClass,
+  onClassChange,
+  onChapterTitles,
+  remainingCount = 0,
+  onOpenRetry,
+}: ScreenProps<"Progress"> & {
+  selectedClass?: number;
+  onClassChange?: (value: number) => void;
+  onChapterTitles?: (classId: number, titles: Record<string, string>) => void;
+  remainingCount?: number;
+  onOpenRetry?: () => void;
+}) {
   const { width, height } = useWindowDimensions();
 
   const isSmallPhone = width < 360;
@@ -70,14 +84,21 @@ export default function ProgressScreen({
   const level = useGamificationStore(
     (state) => state.level,
   );
-  const streak = useGamificationStore(
-    (state) => state.streak,
-  );
+  const badges = useGamificationStore((state) => state.badges);
   const completed = useGamificationStore(
     (state) => state.completedChapters,
   );
 
-  const classId = student?.classLevel ?? 1;
+  const [rewardNow, setRewardNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setRewardNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const streak = getCompletionStreak(completed, rewardNow);
+  const earnedBadges = getAchievementIds(completed, stars, badges);
+  const levelStars = Math.max(0, stars) % 100;
+
+  const classId = selectedClass ?? student?.classLevel ?? 1;
   const subjects = useMemo(
     () => getSubjects(classId),
     [classId],
@@ -117,6 +138,7 @@ export default function ProgressScreen({
       };
     }
 
+    setRemoteChaptersBySubject(null);
     setCurriculumLoading(true);
     setCurriculumError(null);
 
@@ -141,6 +163,9 @@ export default function ProgressScreen({
           Object.fromEntries(entries),
         );
         setCurriculumLoading(false);
+        onChapterTitles?.(classId, Object.fromEntries(
+          entries.flatMap(([, chapters]) => chapters.map((chapter) => [chapter.id, chapter.title_bn])),
+        ));
       })
       .catch((loadError: unknown) => {
         if (!active) {
@@ -159,7 +184,7 @@ export default function ProgressScreen({
     return () => {
       active = false;
     };
-  }, [classId, reloadKey, subjects]);
+  }, [classId, reloadKey, subjects, onChapterTitles]);
 
   useEffect(() => {
     return () => {
@@ -212,6 +237,7 @@ export default function ProgressScreen({
     [subjectProgress],
   );
 
+  const progressAvailable = !curriculumLoading && !curriculumError && totalChapters > 0;
   const overall =
     totalChapters > 0
       ? Math.round(
@@ -228,7 +254,9 @@ export default function ProgressScreen({
       : "বন্ধু";
 
   const encouragement =
-    overall >= 100
+    !progressAvailable
+      ? "পাঠের তালিকা পাওয়া গেলে অগ্রগতি দেখা যাবে।"
+      : overall >= 100
       ? "চমৎকার! তুমি সব পাঠ শেষ করেছো।"
       : overall >= 60
         ? "দারুণ এগোচ্ছো! আর একটু চেষ্টা করো।"
@@ -259,7 +287,7 @@ export default function ProgressScreen({
     }
 
     Alert.alert(
-      "Student ID",
+      "শিক্ষার্থী আইডি",
       `${student.studentCode}\n\n${
         student.parentLinked
           ? "এই profile Parent account-এর সঙ্গে যুক্ত আছে।"
@@ -269,7 +297,7 @@ export default function ProgressScreen({
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <DashboardSafeArea>
       <View style={styles.page}>
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -290,7 +318,7 @@ export default function ProgressScreen({
             <View style={styles.header}>
               <View>
                 <Text style={styles.headerEyebrow}>
-                  MY PROGRESS
+                  আমার শেখা
                 </Text>
                 <Text
                   style={[
@@ -305,7 +333,7 @@ export default function ProgressScreen({
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Parent area"
+                accessibilityLabel="বড়দের জন্য"
                 onPress={() =>
                   navigation.navigate("AdultGate", {
                     destination: "parent",
@@ -322,6 +350,24 @@ export default function ProgressScreen({
               </Pressable>
             </View>
 
+            {onClassChange ? (
+              <View style={styles.classPicker}>
+                <Text style={styles.classPickerTitle}>কোন শ্রেণির অগ্রগতি দেখবে?</Text>
+                <View style={styles.classPickerRow}>
+                  {[1, 2, 3].map((value) => (
+                    <Pressable key={value} accessibilityRole="button"
+                      accessibilityState={{ selected: classId === value }}
+                      onPress={() => onClassChange(value)}
+                      style={[styles.classChoice, classId === value && styles.classChoiceActive]}>
+                      <Text style={[styles.classChoiceText, classId === value && styles.classChoiceTextActive]}>
+                        {['প্রথম', 'দ্বিতীয়', 'তৃতীয়'][value - 1]} শ্রেণি
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {curriculumLoading ? (
               <View style={styles.statusCard}>
                 <ActivityIndicator
@@ -329,7 +375,7 @@ export default function ProgressScreen({
                   color="#7653BD"
                 />
                 <Text style={styles.statusText}>
-                  Progress data লোড হচ্ছে...
+                  অগ্রগতি লোড হচ্ছে...
                 </Text>
               </View>
             ) : null}
@@ -342,7 +388,7 @@ export default function ProgressScreen({
 
                 <View style={styles.errorCopy}>
                   <Text style={styles.errorTitle}>
-                    Progress data লোড হয়নি
+                    অগ্রগতি লোড হয়নি
                   </Text>
                   <Text
                     style={styles.errorText}
@@ -402,7 +448,7 @@ export default function ProgressScreen({
                 {student ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Student ID ${student.studentCode}`}
+                    accessibilityLabel={`শিক্ষার্থী আইডি ${student.studentCode}`}
                     onPress={openStudentId}
                     style={({ pressed }) => [
                       styles.idChip,
@@ -414,7 +460,7 @@ export default function ProgressScreen({
                     </Text>
                     <View>
                       <Text style={styles.idChipLabel}>
-                        STUDENT ID
+                        শিক্ষার্থী আইডি
                       </Text>
                       <Text
                         style={styles.idChipValue}
@@ -464,31 +510,20 @@ export default function ProgressScreen({
               </Pressable>
             </View>
 
+            {progressAvailable ? (
             <View style={styles.overallCard}>
-              <View style={styles.progressRing}>
-                <View style={styles.progressRingInner}>
-                  <Text
-                    style={[
-                      styles.overallValue,
-                      isTablet &&
-                        styles.overallValueTablet,
-                    ]}
-                  >
-                    {overall}%
-                  </Text>
-                </View>
-              </View>
+              <DashboardRing value={overall} />
 
               <View style={styles.overallCopy}>
                 <Text style={styles.overallEyebrow}>
-                  OVERALL PROGRESS
+                  নির্বাচিত শ্রেণি
                 </Text>
                 <Text style={styles.overallTitle}>
-                  মোট অগ্রগতি
+                  শ্রেণির অগ্রগতি
                 </Text>
                 <Text style={styles.overallText}>
-                  {completedChapterCount}/{totalChapters}টি
-                  chapter শেষ হয়েছে
+                  {bengaliNumber(completedChapterCount)}/{bengaliNumber(totalChapters)}টি
+                  পাঠ শেষ হয়েছে
                 </Text>
 
                 <View style={styles.overallTrack}>
@@ -502,27 +537,58 @@ export default function ProgressScreen({
               </View>
             </View>
 
+            ) : null}
+            <Text style={styles.sectionTitle}>সব শ্রেণির মোট পুরস্কার</Text>
             <View style={styles.statsRow}>
               <StatCard
                 icon="⭐"
                 value={stars}
-                label="Stars"
+                label="তারা"
                 backgroundColor="#FFF1C8"
               />
               <StatCard
                 icon="🏅"
                 value={level}
-                label="Level"
+                label="স্তর"
                 backgroundColor="#EDE4FF"
               />
               <StatCard
                 icon="🔥"
                 value={streak}
-                label="Streak"
+                label="পাঠ শেষের দিন"
                 backgroundColor="#FFE4DE"
               />
             </View>
 
+            <View style={styles.rewardPanel}>
+              <Text style={styles.rewardTitle}>পরের স্তরের পথে</Text>
+              <Text style={styles.rewardCopy}>{bengaliNumber(levelStars)} / ১০০ তারা</Text>
+              <View style={styles.overallTrack}>
+                <View style={[styles.overallFill, { width: `${levelStars}%` }]} />
+              </View>
+              <Text style={styles.rewardCopy}>আর {bengaliNumber(100 - levelStars)}টি তারা পেলে স্তর {bengaliNumber(level + 1)}।</Text>
+            </View>
+            <Text style={styles.sectionTitle}>আমার অর্জন</Text>
+            <Text style={styles.rewardCopy}>{bengaliNumber(achievements.filter(item => earnedBadges.includes(item.id)).length)} / {bengaliNumber(achievements.length)}টি ব্যাজ</Text>
+            <View style={styles.rewardGrid}>
+              {achievements.map(item => {
+                const earned = earnedBadges.includes(item.id);
+                return <View key={item.id} style={[styles.rewardBadge, earned && styles.rewardBadgeEarned]} accessible accessibilityLabel={`${item.title}, ${earned ? "অর্জিত" : "এখনো অর্জিত হয়নি"}`}>
+                  <Text style={styles.rewardIcon}>{earned ? item.icon : "🔒"}</Text>
+                  <Text style={styles.rewardTitle}>{item.title}</Text>
+                  <Text style={styles.rewardCopy}>{item.description}</Text>
+                  <Text style={styles.rewardCopy}>{earned ? "✓ অর্জিত" : "এখনো অর্জিত হয়নি"}</Text>
+                </View>;
+              })}
+            </View>
+
+            {remainingCount > 0 && onOpenRetry ? (
+              <Pressable accessibilityRole="button" onPress={onOpenRetry} style={styles.retryInline}>
+                <Text style={styles.retryInlineText}>🔁 বাকি {remainingCount}টি অনুশীলন আবার করি</Text>
+              </Pressable>
+            ) : null}
+            {progressAvailable ? (
+            <>
             <Text style={styles.sectionTitle}>
               বিষয়ভিত্তিক অগ্রগতি
             </Text>
@@ -546,7 +612,7 @@ export default function ProgressScreen({
                   <Pressable
                     key={subject.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${subject.title_bn} progress ${percent}%`}
+                    accessibilityLabel={`${subject.title_bn} progress ${bengaliNumber(percent)}%`}
                     onPress={() =>
                       navigation.navigate(
                         "ChapterPath",
@@ -596,15 +662,15 @@ export default function ProgressScreen({
                         <Text
                           style={styles.subjectPercent}
                         >
-                          {percent}%
+                          {bengaliNumber(percent)}%
                         </Text>
                       </View>
 
                       <Text
                         style={styles.chapterCount}
                       >
-                        {completedInSubject}/{subjectTotal}টি
-                        chapter শেষ
+                        {bengaliNumber(completedInSubject)}/{bengaliNumber(subjectTotal)}টি
+                        পাঠ শেষ
                       </Text>
 
                       <View
@@ -631,13 +697,15 @@ export default function ProgressScreen({
               })}
             </View>
 
-            {subjectProgress.length === 0 ? (
+            </>
+            ) : null}
+            {!curriculumLoading && !curriculumError && totalChapters === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>
                   📭
                 </Text>
                 <Text style={styles.emptyTitle}>
-                  কোনো বিষয় পাওয়া যায়নি
+                  কোনো পাঠ পাওয়া যায়নি
                 </Text>
                 <Text style={styles.emptyText}>
                   নির্বাচিত ক্লাসের curriculum এখনো
@@ -703,7 +771,7 @@ export default function ProgressScreen({
           </View>
         </View>
       </View>
-    </SafeAreaView>
+    </DashboardSafeArea>
   );
 }
 
@@ -732,7 +800,7 @@ function StatCard({
         adjustsFontSizeToFit
         minimumFontScale={0.75}
       >
-        {value}
+        {bengaliNumber(value)}
       </Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
@@ -740,6 +808,22 @@ function StatCard({
 }
 
 const styles = StyleSheet.create({
+  rewardPanel: { backgroundColor: "#FFFFFF", padding: 16, borderRadius: 20, marginTop: 14, gap: 8 },
+  rewardTitle: { fontSize: 16, fontWeight: "800", color: "#35234F" },
+  rewardCopy: { fontSize: 13, color: "#5E5662" },
+  rewardGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8, marginTop: 10 },
+  rewardBadge: { width: "48%", borderRadius: 16, padding: 12, backgroundColor: "#F2EFF5", gap: 5 },
+  rewardBadgeEarned: { backgroundColor: "#DFF5DB" },
+  rewardIcon: { fontSize: 30 },
+  classPicker: { padding: 14, backgroundColor: "#FFFFFF", borderRadius: 20, marginVertical: 12 },
+  classPickerTitle: { fontSize: 17, fontWeight: "800", color: "#28222B", marginBottom: 10 },
+  classPickerRow: { flexDirection: "row", gap: 6 },
+  classChoice: { flex: 1, minHeight: 52, padding: 6, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#EEE6FF" },
+  classChoiceActive: { backgroundColor: "#7653BD" },
+  classChoiceText: { fontSize: 15, fontWeight: "800", textAlign: "center", color: "#5B3D9C" },
+  classChoiceTextActive: { color: "#FFFFFF" },
+  retryInline: { backgroundColor: "#7653BD", borderRadius: 20, minHeight: 52, padding: 12, marginVertical: 10, justifyContent: "center" },
+  retryInlineText: { color: "#FFFFFF", fontWeight: "800", fontSize: 17, textAlign: "center" },
   safe: {
     flex: 1,
     backgroundColor: "#F6F3F8",

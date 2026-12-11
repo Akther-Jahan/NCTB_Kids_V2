@@ -1,3 +1,4 @@
+import { bengaliNumber } from "../../../../utils/bengaliNumber";
 
 import React from "react";
 import {
@@ -63,8 +64,8 @@ export default function ActivityHeader({
           </Text>
 
           <Text style={styles.badgeValue}>
-            {Math.min(attempts + 1, maxAttempts)}
-            /{maxAttempts}
+            {bengaliNumber(Math.min(attempts + 1, maxAttempts))}
+            /{bengaliNumber(maxAttempts)}
           </Text>
         </View>
       ) : null}

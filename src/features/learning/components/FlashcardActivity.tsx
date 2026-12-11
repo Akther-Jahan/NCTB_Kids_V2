@@ -1,17 +1,18 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
+import LearningImage from "./ui/LearningImage";
 import React, {
   useEffect,
   useRef,
   useState,
 } from "react";
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 
 import MimiCharacter from "./MimiCharacter";
 
@@ -34,9 +35,7 @@ type Props = {
 };
 
 function speakText(text: string, language = "bn-BD") {
-  void Speech.stop();
-
-  Speech.speak(text, {
+  void speakLearningVoice(text, {
     language,
     rate: 0.74,
     pitch: 1.05,
@@ -86,7 +85,7 @@ export default function FlashcardActivity({
 
     return () => {
       clearTimeout(timer);
-      void Speech.stop();
+      void stopLearningVoice();
     };
   }, [cards.length, data.prompt]);
 
@@ -130,6 +129,7 @@ export default function FlashcardActivity({
       return;
     }
 
+    void stopLearningVoice();
     setIndex((current) => current - 1);
     setRevealed(false);
   };
@@ -143,6 +143,7 @@ export default function FlashcardActivity({
     }
 
     if (index < cards.length - 1) {
+      void stopLearningVoice();
       setIndex((current) => current + 1);
       setRevealed(false);
       return;
@@ -213,7 +214,7 @@ export default function FlashcardActivity({
 
         <View style={styles.counterBadge}>
           <Text style={styles.counterText}>
-            {index + 1}/{cards.length}
+            {bengaliNumber(index + 1)}/{bengaliNumber(cards.length)}
           </Text>
         </View>
       </View>
@@ -312,7 +313,7 @@ export default function FlashcardActivity({
 
         <View style={styles.emojiCircle}>
           {currentCard.imageUrl ? (
-            <Image
+            <LearningImage
               source={{ uri: currentCard.imageUrl }}
               style={styles.cardImage}
               resizeMode="contain"
@@ -690,8 +691,8 @@ const styles = StyleSheet.create({
   },
 
   cardImage: {
-    width: 92,
-    height: 92,
+    width: 112,
+    height: 112,
   },
 
   emojiTablet: {

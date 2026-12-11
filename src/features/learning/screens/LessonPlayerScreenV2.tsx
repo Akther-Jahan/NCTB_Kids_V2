@@ -1,15 +1,20 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
+import { collectImageUrls, prefetchLessonImages } from "../services/imagePrefetch";
+import ProgressSyncNotice from "../components/ui/ProgressSyncNotice";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
+  Platform,
+  StatusBar,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Button from "../../../components/ui/Button";
 import ConfirmSheet from "../../../components/ui/ConfirmSheet";
@@ -24,6 +29,8 @@ import { useStudentStore } from "../../student/store/studentStore";
 import AudioStoryActivity from "../components/AudioStoryActivity";
 import AnimatedStoryActivity from "../components/AnimatedStoryActivity";
 import DragGameActivity from "../components/DragGameActivity";
+import NumberOrderingActivity from "../components/NumberOrderingActivity";
+import { getNumberOrdering } from "../utils/numberOrdering";
 import FlashcardActivity from "../components/FlashcardActivity";
 import { ImageLessonActivity } from "../components/ImageLessonActivity";
 import LetterActivity from "../components/LetterActivity";
@@ -44,7 +51,8 @@ import {
   speakQuizSummary,
   stopLearningVoice,
 } from "../services/learningVoice";
-import { progressService } from "../services/progressService";
+import { progressQueue } from "../storage/progressQueue";
+import { flushPendingProgress } from "../services/syncService";
 import {
   DEFAULT_QUIZ_MAX_ATTEMPTS,
   type SubmitQuestionAnswerResult,
@@ -72,7 +80,34 @@ function isQuizActivity(activity: Activity) {
   return activity.type === "quiz" || activity.type === "choice";
 }
 
+// These activities already render their own heading and voice control.
+function hasOwnActivityHeader(activity: Activity) {
+  return isQuizActivity(activity) ||
+    activity.type === "matching" ||
+    activity.type === "universal_matching" ||
+    activity.type === "picture_choice" ||
+    activity.type === "word_build" ||
+    activity.type === "tap" ||
+    activity.type === "snippet" ||
+    activity.type === "universal_puzzle" ||
+    activity.type === "drag_game";
+}
+
+function LessonSafeArea({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const androidTop = Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) : 0;
+  return (
+    <SafeAreaView
+      edges={["left", "right", "bottom"]}
+      style={[styles.safe, { paddingTop: Math.max(insets.top, androidTop, Platform.OS === "android" ? 44 : 0) }]}
+    >
+      {children}
+    </SafeAreaView>
+  );
+}
+
 function isAttemptBasedActivity(activity: Activity) {
+  if (activity.type === "drag_game") return getNumberOrdering(activity.prompt, activity.items) !== null;
   return (
     activity.type === "quiz" ||
     activity.type === "choice" ||
@@ -129,7 +164,7 @@ function activityInstruction(activity: Activity) {
         activity.pattern ||
         activity.sequenceText ||
         activity.statement ||
-        "Puzzle"
+        "ধাঁধা"
       );
     default:
       return activity.prompt;
@@ -212,7 +247,7 @@ export default function LessonPlayerScreenV2({
   const maxWidth = isTablet ? 820 : 620;
   const sidePadding = width < 360 ? 10 : isTablet ? 28 : 14;
 
-  const { chapter, loading, error, retry } = useCurriculumChapter(chapterId);
+  const { chapter, loading, error, retry, fromCache } = useCurriculumChapter(chapterId);
   const student = useStudentStore((state) => state.student);
   const completeChapter = useGamificationStore(
     (state) => state.completeChapter,
@@ -249,12 +284,13 @@ export default function LessonPlayerScreenV2({
   const [retryActivityIds, setRetryActivityIds] = useState<string[] | null>(
     null,
   );
-  const [result, setResult] = useState({ score: 100, summary: EMPTY_SUMMARY });
+  const [result, setResult] = useState({ score: 100, summary: EMPTY_SUMMARY, bonusStars: 0 });
   const [cloudSyncPending, setCloudSyncPending] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [hintNonce, setHintNonce] = useState(0);
   const buzzedFor = useRef<string | null>(null);
+  const finishing = useRef(false);
 
   const allActivities = chapter?.activities ?? [];
   const quizIds = useMemo(
@@ -298,6 +334,12 @@ export default function LessonPlayerScreenV2({
       }
     }
 
+    if (!retryIncomplete && student?.id) {
+      useLessonSessionStore.getState().rememberLesson(
+        chapterId, student.id, chapter.title, chapter.activities.length,
+      );
+    }
+
     setRetryActivityIds(null);
     setStep(
       Math.min(restored.step, Math.max(0, chapter.activities.length - 1)),
@@ -308,6 +350,7 @@ export default function LessonPlayerScreenV2({
     chapterId,
     resetRetryQuestions,
     retryIncomplete,
+    student?.id,
     startFreshRun,
     startOrResume,
   ]);
@@ -320,6 +363,21 @@ export default function LessonPlayerScreenV2({
   );
 
   const activity = runActivities[step];
+  const prefetchUrls = useMemo(() => {
+    if (finished || !activity) return [];
+    const current = collectImageUrls(activity);
+    // Flashcards reveal one image at a time; warm the remaining cards first.
+    const remaining = activity.type === "flashcard" ? current.slice(1) : [];
+    return [...new Set([...remaining, ...collectImageUrls(runActivities.slice(step + 1, step + 3))])].slice(0, 12);
+  }, [activity, finished, runActivities, step]);
+  const prefetchKey = JSON.stringify(prefetchUrls);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void prefetchLessonImages(JSON.parse(prefetchKey) as string[], () => cancelled);
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [prefetchKey, chapterId, step]);
   const completedActivityIds = session?.completedActivityIds ?? [];
   const questionResults = session?.questionResults ?? {};
   const questionResult = activity ? questionResults[activity.id] : undefined;
@@ -392,11 +450,11 @@ export default function LessonPlayerScreenV2({
         {},
     );
 
-  const showResult = (summary: QuizSummary) => {
+  const showResult = (summary: QuizSummary, bonusStars = 0) => {
     const score = summary.total
       ? Math.round((summary.correct / summary.total) * 100)
       : 100;
-    setResult({ score, summary });
+    setResult({ score, summary, bonusStars });
     setFinished(true);
 
     if (student?.classLevel === 1) {
@@ -421,42 +479,41 @@ export default function LessonPlayerScreenV2({
     const chapterBonusStars = score >= 90 ? 3 : score >= 70 ? 2 : 1;
 
     setCloudSyncPending(false);
-
     if (student && isSupabaseConfigured && !student.id.startsWith("local-")) {
       try {
-        if (allQuizCorrect) {
-          await progressService.completeChapter(
-            student.id,
-            chapter.id,
-            cloudQuizIds,
-          );
-        } else {
-          await progressService.syncQuizAttempts(
-            student.id,
-            chapter.id,
-            cloudQuizIds,
-          );
+        const session = useLessonSessionStore.getState().sessions[chapterId];
+        if (session?.resume?.studentId && session.resume.studentId !== student.id) {
+          throw new Error("Lesson belongs to another student");
         }
-      } catch (syncError) {
-        const message =
-          syncError instanceof Error ? syncError.message : String(syncError);
-        if (__DEV__) console.log("Cloud progress save deferred:", message);
+        const results = Object.fromEntries(cloudQuizIds.flatMap(id => {
+          const result = session?.questionResults[id];
+          return result ? [[id, result] as const] : [];
+        }));
+        await progressQueue.enqueue({ studentId: student.id, chapterId: chapter.id,
+          questionIds: cloudQuizIds, results, complete: allQuizCorrect });
         setCloudSyncPending(true);
+        void flushPendingProgress(student.id);
+      } catch (error) {
+        if (__DEV__) console.log("Could not save pending progress", error);
+        showHint("ফলাফল সংরক্ষণ করা যায়নি। আবার শেষ করার চেষ্টা করো।");
+        return;
       }
     }
 
+    let bonusStars = 0;
     if (!retryActivityIds) {
-      completeChapter({
+      const newlyCompleted = completeChapter({
         chapterId: chapter.id,
         nextChapterId: chapter.nextChapterId,
         starsEarned: chapterBonusStars,
         quizScore: score,
       });
+      if (newlyCompleted) bonusStars = chapterBonusStars;
       if (chapter.title === "আমার পরিচয়") addBadge("identity_expert");
       clearSession(chapterId);
     }
 
-    showResult(summary);
+    showResult(summary, bonusStars);
   };
 
   const next = async () => {
@@ -465,7 +522,7 @@ export default function LessonPlayerScreenV2({
     if (!activityComplete) {
       showHint(
         isAttemptBasedActivity(activity)
-          ? `উত্তর জমা দাও। ${currentMaxAttempts} বার চেষ্টা করার পরও না হলে পরের ধাপ নিজে থেকেই খুলে যাবে।`
+          ? `উত্তর জমা দাও। ${bengaliNumber(currentMaxAttempts)} বার চেষ্টা করার পরও না হলে পরের ধাপ নিজে থেকেই খুলে যাবে।`
           : "এই শেখার কাজটি শেষ করলে পরের ধাপে যেতে পারবে।",
       );
       return;
@@ -476,7 +533,9 @@ export default function LessonPlayerScreenV2({
       return;
     }
 
-    await finishRun();
+    if (finishing.current) return;
+    finishing.current = true;
+    try { await finishRun(); } finally { finishing.current = false; }
   };
 
   const retryRemaining = () => {
@@ -516,8 +575,8 @@ export default function LessonPlayerScreenV2({
     return (
       <StateView
         emoji="📭"
-        title="কোনো activity পাওয়া যায়নি"
-        button="Chapter list-এ ফিরি"
+        title="কোনো অনুশীলন পাওয়া যায়নি"
+        button="পাঠের তালিকায় ফিরি"
         onPress={() => navigation.goBack()}
       />
     );
@@ -526,8 +585,11 @@ export default function LessonPlayerScreenV2({
   if (finished) {
     const remaining = result.summary.needsRetry + result.summary.unanswered;
     return (
-      <SafeAreaView style={styles.safe}>
+      <LessonSafeArea>
         <ScrollView
+          key={`result-${chapterId}`}
+          style={styles.scroll}
+          contentOffset={{ x: 0, y: 0 }}
           contentContainerStyle={[
             styles.resultScroll,
             { paddingHorizontal: sidePadding },
@@ -540,44 +602,33 @@ export default function LessonPlayerScreenV2({
               style={styles.resultMimi}
               resizeMode="contain"
             />
-            <Text style={styles.resultTitle}>আজকের ফলাফল</Text>
+            <Text style={styles.celebration}>{remaining === 0 ? "🎉 🏆 🎉" : "🌟 💪 🌟"}</Text>
+            <Text style={styles.resultTitle}>{remaining === 0 ? "অসাধারণ!" : "দারুণ চেষ্টা!"}</Text>
             <Text style={styles.resultSubtitle}>
-              তুমি খুব সুন্দরভাবে চেষ্টা করেছো 🌟
+              {remaining === 0 ? "তুমি পাঠটি শেষ করেছো!" : "চলো, বাকি অনুশীলনগুলো আবার করি।"}
             </Text>
 
+            <View style={styles.scoreBadge} accessibilityLabel={`শেখার দক্ষতা ${bengaliNumber(result.score)}%`}>
+              {Array.from({ length: 100 }, (_, i) => {
+                const angle = i * Math.PI * 2 / 100 - Math.PI / 2;
+                return <View key={i} pointerEvents="none" style={{ position: "absolute", width: 8, height: 5, borderRadius: 1, left: 60 + 60 * Math.cos(angle), top: 61.5 + 60 * Math.sin(angle), backgroundColor: i < result.score ? "#2E9E3A" : "#DFF5DB", transform: [{ rotate: `${i * 3.6 - 90}deg` }] }} />;
+              })}
+              <Text style={styles.scoreBig}>{bengaliNumber(result.score)}%</Text>
+              <Text style={styles.scoreCaption}>শেখার দক্ষতা</Text>
+            </View>
+            {result.bonusStars > 0 ? <Text style={styles.starReward}>+{bengaliNumber(result.bonusStars)} ⭐ নতুন পুরস্কার</Text> : null}
             <View style={styles.resultGrid}>
               <ResultStat label="মোট অনুশীলন" value={result.summary.total} />
               <ResultStat label="সঠিক" value={result.summary.correct} />
               <ResultStat label="আবার করতে হবে" value={remaining} />
               <ResultStat
-                label="মোট চেষ্টা"
+                label="আগেরসহ মোট চেষ্টা"
                 value={result.summary.totalAttempts}
               />
             </View>
 
-            <View style={styles.masteryHeader}>
-              <Text style={styles.masteryLabel}>অনুশীলনের দক্ষতা</Text>
-              <Text style={styles.masteryValue}>{result.score}%</Text>
-            </View>
-            <View style={styles.masteryTrack}>
-              <View
-                style={[styles.masteryFill, { width: `${result.score}%` }]}
-              />
-            </View>
-
-            {cloudSyncPending ? (
-              <View style={styles.cloudNote}>
-                <Text style={styles.cloudNoteIcon}>☁️</Text>
-                <View style={styles.cloudNoteCopy}>
-                  <Text style={styles.cloudNoteTitle}>
-                    ফলাফল এই ডিভাইসে রাখা হয়েছে
-                  </Text>
-                  <Text style={styles.cloudNoteText}>
-                    ইন্টারনেট সিঙ্ক পরে আবার চেষ্টা হবে। তোমার শেখা থামবে না।
-                  </Text>
-                </View>
-              </View>
-            ) : null}
+            <Text style={{ color: "#756D79", fontSize: 12, marginTop: 8, textAlign: "center" }}>এই পাঠে বর্তমান রাউন্ডের চেষ্টা: {String(result.summary.roundAttempts ?? 0).replace(/[0-9]/g, d => "০১২৩৪৫৬৭৮৯"[Number(d)])}</Text>
+            {cloudSyncPending ? <ProgressSyncNotice showSynced compact /> : null}
 
             <Pressable
               onPress={() =>
@@ -598,8 +649,17 @@ export default function LessonPlayerScreenV2({
                 style={styles.primaryResultButton}
               >
                 <Text style={styles.primaryResultText}>
-                  🔁 বাকি {remaining}টি আবার করি
+                  🔁 বাকি {bengaliNumber(remaining)}টি আবার করি
                 </Text>
+              </Pressable>
+            ) : null}
+
+            {remaining === 0 && chapter.nextChapterId && !retryActivityIds && useGamificationStore.getState().unlockedChapterIds.includes(chapter.nextChapterId) ? (
+              <Pressable style={styles.primaryResultButton} onPress={() => {
+                void stopLearningVoice();
+                navigation.replace("Lesson", { chapterId: chapter.nextChapterId! });
+              }}>
+                <Text style={styles.primaryResultText}>পরের পাঠ শিখি →</Text>
               </Pressable>
             ) : null}
 
@@ -624,7 +684,7 @@ export default function LessonPlayerScreenV2({
             </Pressable>
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </LessonSafeArea>
     );
   }
 
@@ -632,7 +692,7 @@ export default function LessonPlayerScreenV2({
   const instruction = activityInstruction(activity);
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <LessonSafeArea>
       <View style={styles.page}>
         <View style={[styles.top, { paddingHorizontal: sidePadding }]}>
           <View style={[styles.maxWidth, { maxWidth }]}>
@@ -653,7 +713,7 @@ export default function LessonPlayerScreenV2({
                     : chapter.title}
                 </Text>
                 <Text style={styles.stepText}>
-                  ধাপ {step + 1} / {runActivities.length}
+                  ধাপ {bengaliNumber(step + 1)} / {bengaliNumber(runActivities.length)}
                 </Text>
               </View>
               {activityComplete ? (
@@ -671,12 +731,13 @@ export default function LessonPlayerScreenV2({
             <ProgressBar
               value={progress}
               steps={runActivities.length}
-              accessibilityLabel={`ধাপ ${step + 1} / ${runActivities.length}`}
+              accessibilityLabel={`ধাপ ${bengaliNumber(step + 1)} / ${bengaliNumber(runActivities.length)}`}
             />
           </View>
         </View>
 
         <ScrollView
+          key={`${chapterId}-${retryActivityIds ? "retry" : "lesson"}-${step}-${activity.id}`}
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
@@ -685,32 +746,48 @@ export default function LessonPlayerScreenV2({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={[styles.activityCard, { maxWidth }]}>
-            <View style={styles.activityHeader}>
-              <View style={styles.activityMeta}>
-                <View style={styles.iconCircle}>
-                  <Text style={styles.icon}>{icon}</Text>
+          <View style={[styles.activityCard, { maxWidth }, hasOwnActivityHeader(activity) && styles.compactActivityCard]}>
+            {fromCache ? (
+              <Text style={{ color: "#5B3D9C", fontSize: 14, marginBottom: 8, textAlign: "center" }}>
+                📚 সংরক্ষিত পাঠ • কিছু ছবি বা ভিডিও নাও চলতে পারে।
+              </Text>
+            ) : null}
+            {!hasOwnActivityHeader(activity) ? (
+              <>
+                <View style={styles.activityHeader}>
+                  <View style={styles.activityMeta}>
+                    <View style={styles.iconCircle}>
+                      <Text style={styles.icon}>{icon}</Text>
+                    </View>
+            
+                    <View>
+                      <Text style={styles.activityLabel}>
+                        {label}
+                      </Text>
+                    </View>
+                  </View>
+            
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="নির্দেশনা শোনো"
+                    onPress={() => {
+                      feedback.tap();
+            
+                      void speakLearningVoice(instruction, {
+                        language: activityLocale(activity),
+                      });
+                    }}
+                    style={styles.listenButton}
+                  >
+                    <Text style={styles.listenText}>
+                      🔊 শুনি
+                    </Text>
+                  </Pressable>
                 </View>
-                <View>
-                  <Text style={styles.activityLabel}>{label}</Text>
-                </View>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="নির্দেশনা শোনো"
-                onPress={() => {
-                  feedback.tap();
-                  void speakLearningVoice(instruction, {
-                    language: activityLocale(activity),
-                  });
-                }}
-                style={styles.listenButton}
-              >
-                <Text style={styles.listenText}>🔊 শুনি</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.divider} />
+            
+                <View style={styles.divider} />
+              </>
+            ) : null}
             <ActivityRenderer
               key={`${retryActivityIds ? "retry" : "lesson"}-${activity.id}`}
               activity={activity}
@@ -775,7 +852,7 @@ export default function LessonPlayerScreenV2({
                 taps it gets a Mimi hint instead of a dead button. */}
             <Button
               label={
-                step === runActivities.length - 1 ? "শেষ করি ✓" : "পরেরটি →"
+                step === runActivities.length - 1 ? "শেষ করি ✓" : "পরের ধাপ →"
               }
               variant={activityComplete ? "success" : "primary"}
               size="large"
@@ -810,7 +887,7 @@ export default function LessonPlayerScreenV2({
           navigation.goBack();
         }}
       />
-    </SafeAreaView>
+    </LessonSafeArea>
   );
 }
 
@@ -853,7 +930,7 @@ function ActivityRenderer({
               speechText: activity.speechText,
               imageUrl: activity.imageUrl,
               locale: activity.locale,
-              buttonText: "পরেরটি 🚀",
+              buttonText: "গল্প শেষ করি ✓",
             },
           }}
           onComplete={onComplete}
@@ -920,7 +997,7 @@ function ActivityRenderer({
       return (
         <WordBuildActivity
           activity={{
-            title: "শব্দ বানাই",
+            title: activity.letters.length > 0 && activity.letters.every(v => /^[0-9০-৯]+$/.test(v)) ? "সংখ্যা সাজাই" : "শব্দ বানাই",
             data: {
               prompt: activity.prompt,
               letters: activity.letters,
@@ -1020,7 +1097,9 @@ function ActivityRenderer({
           onComplete={onComplete}
         />
       );
-    case "drag_game":
+    case "drag_game": {
+      const ordering = getNumberOrdering(activity.prompt, activity.items);
+      if (ordering) return <NumberOrderingActivity ordering={ordering} prompt={activity.prompt} locale={activity.locale} completed={completed || questionResult?.status === "correct"} attempts={attempts} maxAttempts={maxAttempts} onAttempt={onActivityAttempt} />;
       return (
         <DragGameActivity
           activity={{
@@ -1033,6 +1112,7 @@ function ActivityRenderer({
           onComplete={onComplete}
         />
       );
+    }
     case "universal_puzzle":
       return (
         <UniversalPuzzleActivity
@@ -1093,7 +1173,7 @@ function StateView({
   onPress?: () => void;
 }) {
   return (
-    <SafeAreaView style={styles.safe}>
+    <LessonSafeArea>
       <View style={styles.stateView}>
         {loading ? (
           <ActivityIndicator size="large" color="#7653BD" />
@@ -1108,14 +1188,14 @@ function StateView({
           </Pressable>
         ) : null}
       </View>
-    </SafeAreaView>
+    </LessonSafeArea>
   );
 }
 
 function ResultStat({ label, value }: { label: string; value: number }) {
   return (
     <View style={styles.resultStat}>
-      <Text style={styles.resultStatValue}>{value}</Text>
+      <Text style={styles.resultStatValue}>{String(value).replace(/[0-9]/g, d => "০১২৩৪৫৬৭৮৯"[Number(d)])}</Text>
       <Text style={styles.resultStatLabel}>{label}</Text>
     </View>
   );
@@ -1125,7 +1205,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#F8F5FB" },
   page: { flex: 1, backgroundColor: "#F8F5FB" },
   maxWidth: { width: "100%", alignSelf: "center" },
-  top: { paddingTop: 6, paddingBottom: 10 },
+  top: { paddingTop: 6, paddingBottom: 8 },
   header: { minHeight: 52, flexDirection: "row", alignItems: "center" },
   closeButton: {
     width: 48,
@@ -1170,7 +1250,7 @@ const styles = StyleSheet.create({
   },
   headerSpacer: { width: 48, height: 48 },
   scroll: { flex: 1 },
-  scrollContent: { flexGrow: 1, paddingTop: 4, paddingBottom: 28 },
+  scrollContent: { flexGrow: 1, paddingTop: 4, paddingBottom: 16 },
   activityCard: {
     width: "100%",
     alignSelf: "center",
@@ -1181,6 +1261,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     elevation: 1,
   },
+  compactActivityCard: { padding: 12 },
   activityHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -1231,13 +1312,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
   },
-  backAction: { width: 124 },
-  nextAction: { flex: 1 },
+  backAction: { flex: 1 },
+  nextAction: { flex: 2 },
   resultScroll: {
     flexGrow: 1,
     alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 24,
+    justifyContent: "flex-start",
+    paddingVertical: 16,
   },
   resultCard: {
     width: "100%",
@@ -1247,7 +1328,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     elevation: 2,
   },
-  resultMimi: { width: 150, height: 150 },
+  resultMimi: { width: 90, height: 90 },
+  celebration: { fontSize: 25, textAlign: "center" },
+  scoreBadge: { width: 128, height: 128, borderRadius: 64, backgroundColor: "#F5FFF2", alignItems: "center", justifyContent: "center", marginTop: 16 },
+  scoreBig: { fontSize: 30, fontWeight: "900", color: "#1F7A2A" },
+  scoreCaption: { fontSize: 13, fontWeight: "800", color: "#1F7A2A" },
+  starReward: { marginTop: 8, fontSize: 18, fontWeight: "900", color: "#805500" },
   resultTitle: {
     marginTop: 4,
     fontSize: 25,
@@ -1270,11 +1356,11 @@ const styles = StyleSheet.create({
   },
   resultStat: {
     width: "48%",
-    minHeight: 76,
+    minHeight: 64,
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F6F3F8",
+    backgroundColor: "#EEE6FF",
   },
   resultStatValue: { fontSize: 23, fontWeight: "900", color: "#342D38" },
   resultStatLabel: {

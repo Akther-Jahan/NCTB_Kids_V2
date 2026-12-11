@@ -1,3 +1,4 @@
+import { learningErrorMessage } from "../utils/learningError";
 import { useEffect, useMemo, useState } from 'react';
 
 import { isSupabaseConfigured } from '../../../config/supabase';
@@ -5,8 +6,8 @@ import { env } from '../../../config/env';
 import { getChapter, type CurriculumChapter } from '../data/curriculum';
 import { adaptSupabaseChapter } from '../services/supabaseCurriculumAdapter';
 import {
-  getCurriculumChapter,
-  getPublishedChapters,
+  getCachedCurriculumChapter,
+  getCachedPublishedChapters,
 } from '../services/curriculumService';
 
 export function useCurriculumChapter(chapterId: string) {
@@ -18,10 +19,12 @@ export function useCurriculumChapter(chapterId: string) {
   const [remoteChapter, setRemoteChapter] = useState<CurriculumChapter | null>(null);
   const [loading, setLoading] = useState(env.USE_REMOTE_CURRICULUM);
   const [error, setError] = useState<string | null>(null);
+  const [fromCache, setFromCache] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setFromCache(false);
 
     if (!env.USE_REMOTE_CURRICULUM) {
       setRemoteChapter(null);
@@ -37,7 +40,7 @@ export function useCurriculumChapter(chapterId: string) {
       setRemoteChapter(null);
       setLoading(false);
       setError(
-        'এই build-এ Supabase URL অথবা public anon key configure করা নেই।'
+        'অনলাইন পাঠ এখন প্রস্তুত নয়। একজন বড় মানুষের সাহায্য নাও।'
       );
       return () => {
         active = false;
@@ -48,8 +51,8 @@ export function useCurriculumChapter(chapterId: string) {
     setLoading(true);
     setError(null);
 
-    void getCurriculumChapter(chapterId)
-      .then(async (chapter) => {
+    void getCachedCurriculumChapter(chapterId)
+      .then(async ({ data: chapter, fromCache: cachedChapter }) => {
         if (!active) return;
 
         if (!chapter) {
@@ -57,7 +60,7 @@ export function useCurriculumChapter(chapterId: string) {
           return;
         }
 
-        const publishedChapters = await getPublishedChapters(
+        const { data: publishedChapters, fromCache: cachedList } = await getCachedPublishedChapters(
           chapter.class_level,
           chapter.subject_id
         );
@@ -71,14 +74,13 @@ export function useCurriculumChapter(chapterId: string) {
 
         if (!active) return;
 
+        setFromCache(cachedChapter || cachedList);
         setRemoteChapter(adaptSupabaseChapter(chapter, { nextChapterId }));
       })
       .catch((loadError: unknown) => {
         if (!active) return;
         setError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'পাঠটি লোড করা যায়নি।'
+          learningErrorMessage(loadError, "পাঠটি এখন খুলতে পারছি না। আবার চেষ্টা করো।")
         );
       })
       .finally(() => {
@@ -96,6 +98,7 @@ export function useCurriculumChapter(chapterId: string) {
       : localChapter,
     loading,
     error,
+    fromCache,
     retry: () => setReloadKey((value) => value + 1),
     source: env.USE_REMOTE_CURRICULUM
       ? ('supabase' as const)

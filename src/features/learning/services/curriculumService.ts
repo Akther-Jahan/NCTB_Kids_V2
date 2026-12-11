@@ -1,3 +1,4 @@
+import { loadPublishedContent } from "./curriculumCache";
 import { supabase } from '../../../config/supabase';
 
 import type {
@@ -236,4 +237,36 @@ export async function getCurriculumChapter(
     lesson_activities: activities,
     quiz_questions: quizQuestions,
   } as SupabaseCurriculumChapter;
+}
+
+// These entry points are for published student content only.
+export function getCachedPublishedChapters(classLevel: number, subjectId: string) {
+  return loadPublishedContent<ChapterListItem[]>(
+    `list:${classLevel}:${encodeURIComponent(subjectId)}`,
+    () => getPublishedChapters(classLevel, subjectId),
+    (value): value is ChapterListItem[] => Array.isArray(value) && value.every(
+      (item) => item && typeof item.id === "string" && item.status === "published" &&
+        item.class_level === classLevel && item.subject_id === subjectId &&
+        typeof item.title_bn === "string",
+    ),
+  );
+}
+
+export function getCachedCurriculumChapter(chapterId: string) {
+  return loadPublishedContent<SupabaseCurriculumChapter | null>(
+    `chapter:${encodeURIComponent(chapterId)}`,
+    () => getCurriculumChapter(chapterId),
+    (value): value is SupabaseCurriculumChapter => {
+      if (!value || typeof value !== "object") return false;
+      const chapter = value as SupabaseCurriculumChapter;
+      return chapter.id === chapterId && chapter.status === "published" &&
+        typeof chapter.title_bn === "string" &&
+        typeof chapter.subject_id === "string" &&
+        Array.isArray(chapter.lesson_activities) &&
+        chapter.lesson_activities.length > 0 &&
+        chapter.lesson_activities.every((item) => item && item.status === "published" && item.chapter_id === chapterId) &&
+        Array.isArray(chapter.quiz_questions) &&
+        chapter.quiz_questions.every((item) => item && item.status === "published" && item.chapter_id === chapterId && Array.isArray(item.quiz_options));
+    },
+  );
 }

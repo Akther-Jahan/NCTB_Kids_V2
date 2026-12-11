@@ -46,6 +46,7 @@ export default function ChapterPathScreen({
     error,
     retry,
     source,
+    fromCache,
   } = useChapterPath(classId, subjectId);
 
   const unlocked = useGamificationStore(
@@ -188,7 +189,7 @@ export default function ChapterPathScreen({
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Parent area"
+                accessibilityLabel="বড়দের জন্য"
                 onPress={() =>
                   navigation.navigate("AdultGate", {
                     destination: "parent",
@@ -218,7 +219,7 @@ export default function ChapterPathScreen({
 
               <View style={styles.heroCopy}>
                 <Text style={styles.heroEyebrow}>
-                  LEARNING PATH
+                  শেখার পথ
                 </Text>
 
                 <Text
@@ -285,7 +286,7 @@ export default function ChapterPathScreen({
               <View style={styles.progressTopRow}>
                 <View>
                   <Text style={styles.progressEyebrow}>
-                    YOUR PROGRESS
+                    তোমার অগ্রগতি
                   </Text>
                   <Text style={styles.progressTitle}>
                     শেখার অগ্রগতি
@@ -311,6 +312,12 @@ export default function ChapterPathScreen({
               </View>
             </View>
 
+            {fromCache && !loading && !error ? (
+              <View style={styles.statusCard}>
+                <Text style={styles.statusText}>📚 সংরক্ষিত পাঠের তালিকা দেখছো। সব পাঠ অফলাইনে নাও খুলতে পারে।</Text>
+                <Pressable accessibilityRole="button" onPress={retry} style={styles.retryButton}><Text style={styles.retryText}>নতুন তালিকা খুঁজি</Text></Pressable>
+              </View>
+            ) : null}
             {loading ? (
               <View style={styles.statusCard}>
                 <ActivityIndicator
@@ -549,9 +556,11 @@ export default function ChapterPathScreen({
               </>
             ) : null}
 
+
+
             {source === "local" ? (
               <Text style={styles.localModeText}>
-                Local curriculum test mode
+                স্থানীয় পাঠের পরীক্ষামূলক সংস্করণ
               </Text>
             ) : null}
           </View>

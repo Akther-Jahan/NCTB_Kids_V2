@@ -1,3 +1,4 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
 import React, { useState } from "react";
 import {
   Alert,
@@ -184,10 +185,10 @@ export default function SettingsScreen({
                 <Text
                   style={styles.headerEyebrow}
                 >
-                  APP CONTROL
+                  অ্যাপ নিয়ন্ত্রণ
                 </Text>
                 <Text style={styles.headerTitle}>
-                  Settings
+                  সেটিংস
                 </Text>
               </View>
 
@@ -215,9 +216,8 @@ export default function SettingsScreen({
                   {"\n"}সব নিয়ন্ত্রণ
                 </Text>
                 <Text style={styles.heroText}>
-                  Student profile, Parent access,
-                  privacy এবং app information এক
-                  জায়গায়।
+                  শিক্ষার্থীর পরিচিতি, অভিভাবকের প্রবেশ,
+                  গোপনীয়তা ও অ্যাপের তথ্য এক জায়গায়।
                 </Text>
               </View>
 
@@ -244,7 +244,7 @@ export default function SettingsScreen({
             </View>
 
             <SectionTitle
-              eyebrow="STUDENT PROFILE"
+              eyebrow="শিক্ষার্থীর পরিচিতি"
               title="শিক্ষার্থীর তথ্য"
             />
 
@@ -277,8 +277,8 @@ export default function SettingsScreen({
                     style={styles.profileClass}
                   >
                     {student
-                      ? `Class ${student.classLevel}`
-                      : "Profile unavailable"}
+                      ? `শ্রেণি ${bengaliNumber(student.classLevel)}`
+                      : "পরিচিতি পাওয়া যায়নি"}
                   </Text>
                 </View>
 
@@ -299,8 +299,8 @@ export default function SettingsScreen({
                     ]}
                   >
                     {student?.parentLinked
-                      ? "Linked"
-                      : "Guest"}
+                      ? "সংযুক্ত"
+                      : "অতিথি"}
                   </Text>
                 </View>
               </View>
@@ -325,7 +325,7 @@ export default function SettingsScreen({
                     <Text
                       style={styles.studentIdLabel}
                     >
-                      STUDENT ID
+                      শিক্ষার্থী আইডি
                     </Text>
                     <Text
                       style={styles.studentIdValue}
@@ -390,7 +390,7 @@ export default function SettingsScreen({
             </View>
 
             <SectionTitle
-              eyebrow="ADULT AREA"
+              eyebrow="বড়দের জন্য"
               title="Parent ও Admin"
             />
 
@@ -398,8 +398,8 @@ export default function SettingsScreen({
               <SettingRow
                 icon="👪"
                 iconBackground="#EEE6FF"
-                title="Parent Area"
-                subtitle="Child linking ও progress dashboard"
+                title="অভিভাবকের অংশ"
+                subtitle="শিক্ষার্থী সংযোগ ও শেখার অগ্রগতি"
                 onPress={() =>
                   navigation.navigate(
                     "AdultGate",
@@ -412,8 +412,8 @@ export default function SettingsScreen({
               <SettingRow
                 icon="🛠️"
                 iconBackground="#E3F1FA"
-                title="Admin Panel"
-                subtitle="Curriculum ও quiz content management"
+                title="পরিচালকের অংশ"
+                subtitle="পাঠ ও প্রশ্ন পরিচালনা"
                 onPress={() =>
                   navigation.navigate(
                     "AdultGate",
@@ -427,7 +427,7 @@ export default function SettingsScreen({
                 icon="❤️"
                 iconBackground="#FFE3EC"
                 title="সহযোগিতা করুন"
-                subtitle="University prototype donation screen"
+                subtitle="বিশ্ববিদ্যালয়ের পরীক্ষামূলক প্রকল্পে সহযোগিতা"
                 onPress={() =>
                   navigation.navigate("Donation")
                 }
@@ -436,7 +436,7 @@ export default function SettingsScreen({
             </View>
 
             <SectionTitle
-              eyebrow="PRIVACY & SAFETY"
+              eyebrow="গোপনীয়তা ও নিরাপত্তা"
               title="গোপনীয়তা ও নিরাপত্তা"
             />
 
@@ -444,7 +444,7 @@ export default function SettingsScreen({
               <SettingRow
                 icon="🛡️"
                 iconBackground="#E4F4E1"
-                title="Privacy Policy"
+                title="গোপনীয়তার নীতি"
                 subtitle={
                   env.PRIVACY_POLICY_URL
                     ? "আপনার data কীভাবে ব্যবহৃত হয়"
@@ -461,7 +461,7 @@ export default function SettingsScreen({
               <SettingRow
                 icon="🗑️"
                 iconBackground="#FFE7E7"
-                title="Account ও data deletion"
+                title="অ্যাকাউন্ট ও তথ্য মুছে ফেলা"
                 subtitle={
                   env.ACCOUNT_DELETION_URL
                     ? "Parent account deletion request"
@@ -479,8 +479,8 @@ export default function SettingsScreen({
               <SettingRow
                 icon="📱"
                 iconBackground="#FFF1C8"
-                title="Device app settings"
-                subtitle="Permissions ও system settings"
+                title="ডিভাইসের অ্যাপ সেটিংস"
+                subtitle="অনুমতি ও ডিভাইসের সেটিংস"
                 onPress={() =>
                   void openDeviceSettings()
                 }
@@ -489,8 +489,8 @@ export default function SettingsScreen({
             </View>
 
             <SectionTitle
-              eyebrow="APP INFORMATION"
-              title="App সম্পর্কে"
+              eyebrow="অ্যাপের তথ্য"
+              title="অ্যাপ সম্পর্কে"
             />
 
             <View style={styles.aboutCard}>
@@ -510,11 +510,11 @@ export default function SettingsScreen({
 
               <View style={styles.infoGrid}>
                 <InfoPill
-                  label="Version"
+                  label="সংস্করণ"
                   value={APP_VERSION}
                 />
                 <InfoPill
-                  label="Curriculum"
+                  label="পাঠ্যক্রম"
                   value={
                     env.USE_REMOTE_CURRICULUM
                       ? "Remote"
@@ -522,7 +522,7 @@ export default function SettingsScreen({
                   }
                 />
                 <InfoPill
-                  label="Cloud"
+                  label="অনলাইন সংযোগ"
                   value={
                     isSupabaseConfigured
                       ? "Connected"

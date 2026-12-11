@@ -6,10 +6,9 @@ import {
   type QuestionResult,
 } from "../types/questionResults";
 
-const STORAGE_KEY =
-  "nctb_kids_lesson_sessions_v2";
-const LEGACY_STORAGE_KEY =
-  "nctb_kids_lesson_sessions_v1";
+const STORAGE_KEY = "nctb_kids_lesson_sessions_v3";
+let activeKey: string | null = null;
+let loadVersion = 0;
 
 export const DEFAULT_QUIZ_MAX_ATTEMPTS = 3;
 
@@ -22,6 +21,7 @@ export type LessonSession = {
   attemptsByActivity: Record<string, number>;
   questionResults: Record<string, QuestionResult>;
   lessonCompletedAt?: string;
+  resume?: { studentId: string; title: string; totalSteps: number };
 };
 
 export type SubmitQuestionAnswerInput = {
@@ -41,13 +41,14 @@ export type SubmitQuestionAnswerResult = {
 
 type LessonSessionStore = {
   sessions: Record<string, LessonSession>;
-  loadSessions: () => Promise<void>;
+  loadSessions: (studentId?: string) => Promise<void>;
   startOrResume: (
     chapterId: string,
   ) => LessonSession;
   startFreshRun: (
     chapterId: string,
   ) => LessonSession;
+  rememberLesson: (chapterId: string, studentId: string, title: string, totalSteps: number) => void;
   setStep: (
     chapterId: string,
     step: number,
@@ -83,6 +84,11 @@ type LessonSessionStore = {
   clearSession: (chapterId: string) => void;
   resetAllSessions: () => Promise<void>;
 };
+
+// Non-secret idempotency key; generated once when an answer is recorded.
+function createAttemptId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
 
 function nowIso() {
   return new Date().toISOString();
@@ -178,61 +184,30 @@ function normalizeSessions(
   );
 }
 
-async function persist(
-  sessions: Record<string, LessonSession>,
-) {
-  await AsyncStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(sessions),
-  );
-}
-
-async function readStoredSessions() {
-  const current =
-    await AsyncStorage.getItem(STORAGE_KEY);
-
-  if (current) {
-    return current;
-  }
-
-  return AsyncStorage.getItem(
-    LEGACY_STORAGE_KEY,
-  );
+async function persist(sessions: Record<string, LessonSession>) {
+  const key = activeKey;
+  if (key) await AsyncStorage.setItem(key, JSON.stringify(sessions));
 }
 
 export const useLessonSessionStore =
   create<LessonSessionStore>((set, get) => ({
     sessions: {},
 
-    loadSessions: async () => {
-      const raw = await readStoredSessions();
-
-      if (!raw) {
-        return;
+    loadSessions: async (studentId) => {
+      const version = ++loadVersion;
+      const key = studentId ? `${STORAGE_KEY}:${studentId}` : null;
+      activeKey = null;
+      set({ sessions: {} });
+      if (!key) return;
+      const raw = await AsyncStorage.getItem(key);
+      if (version !== loadVersion) return;
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as Record<string, Partial<LessonSession>>;
+          set({ sessions: parsed && typeof parsed === "object" ? normalizeSessions(parsed) : {} });
+        } catch { console.warn("Invalid student lesson sessions"); }
       }
-
-      try {
-        const parsed = JSON.parse(raw) as Record<
-          string,
-          Partial<LessonSession>
-        >;
-
-        const sessions =
-          parsed && typeof parsed === "object"
-            ? normalizeSessions(parsed)
-            : {};
-
-        set({ sessions });
-        await persist(sessions);
-      } catch {
-        await Promise.all([
-          AsyncStorage.removeItem(STORAGE_KEY),
-          AsyncStorage.removeItem(
-            LEGACY_STORAGE_KEY,
-          ),
-        ]);
-        set({ sessions: {} });
-      }
+      activeKey = key;
     },
 
     startOrResume: (chapterId) => {
@@ -297,6 +272,19 @@ export const useLessonSessionStore =
       void persist(sessions);
 
       return session;
+    },
+
+    rememberLesson: (chapterId, studentId, title, totalSteps) => {
+      const current = get().sessions[chapterId];
+      if (!current || current.lessonCompletedAt || !studentId || totalSteps < 1) return;
+      const old = current.resume;
+      if (old?.studentId === studentId && old.title === title && old.totalSteps === totalSteps) return;
+      const sessions = {
+        ...get().sessions,
+        [chapterId]: { ...current, resume: { studentId, title, totalSteps } },
+      };
+      set({ sessions });
+      void persist(sessions);
     },
 
     setStep: (chapterId, step) => {
@@ -462,6 +450,10 @@ export const useLessonSessionStore =
         selectedOptionHistory: [
           ...previous.selectedOptionHistory,
           selectedOption,
+        ],
+        selectedOptionAttemptIds: [
+          ...(previous.selectedOptionAttemptIds ?? previous.selectedOptionHistory.map(() => null)),
+          createAttemptId(),
         ],
         updatedAt: timestamp,
       };
@@ -668,12 +660,8 @@ export const useLessonSessionStore =
     },
 
     resetAllSessions: async () => {
+      const key = activeKey;
       set({ sessions: {} });
-      await Promise.all([
-        AsyncStorage.removeItem(STORAGE_KEY),
-        AsyncStorage.removeItem(
-          LEGACY_STORAGE_KEY,
-        ),
-      ]);
+      if (key) await AsyncStorage.removeItem(key);
     },
   }));

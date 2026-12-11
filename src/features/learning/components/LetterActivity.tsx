@@ -1,3 +1,5 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
+import LearningImage from "./ui/LearningImage";
 import React, {
   useEffect,
   useMemo,
@@ -6,14 +8,13 @@ import React, {
 } from "react";
 import {
   Animated,
-  Image,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 
 import MimiCharacter from "./MimiCharacter";
 
@@ -36,9 +37,7 @@ type Props = {
 };
 
 function speakText(text: string, language = "bn-BD") {
-  void Speech.stop();
-
-  Speech.speak(text, {
+  void speakLearningVoice(text, {
     language,
     rate: 0.74,
     pitch: 1.08,
@@ -144,7 +143,7 @@ export default function LetterActivity({
       clearTimeout(timer);
       entranceAnimation.stop();
       pulseAnimation.stop();
-      void Speech.stop();
+      void stopLearningVoice();
     };
   }, [
     data.letter,
@@ -231,7 +230,7 @@ export default function LetterActivity({
 
         <View style={styles.headerCopy}>
           <Text style={styles.headerEyebrow}>
-            LETTER POWER
+            অক্ষর চিনি
           </Text>
           <Text
             style={[
@@ -246,7 +245,7 @@ export default function LetterActivity({
 
         <View style={styles.xpBadge}>
           <Text style={styles.xpText}>
-            +10 XP
+            +১০ অভিজ্ঞতা পয়েন্ট
           </Text>
         </View>
       </View>
@@ -332,7 +331,7 @@ export default function LetterActivity({
       {!showExamples ? (
         <View style={styles.challengeCard}>
           <Text style={styles.challengeLabel}>
-            MINI CHALLENGE
+            ছোট্ট অনুশীলন
           </Text>
           <Text style={styles.challengeTitle}>
             এই অক্ষর দিয়ে শব্দ চিনবে?
@@ -362,7 +361,7 @@ export default function LetterActivity({
               <Text
                 style={styles.primaryEyebrow}
               >
-                UNLOCK
+                নতুন ধাপ
               </Text>
               <Text style={styles.primaryText}>
                 শব্দের কার্ড খুলি
@@ -388,8 +387,8 @@ export default function LetterActivity({
 
             <View style={styles.counterBadge}>
               <Text style={styles.counterText}>
-                {visitedExamples.length}/
-                {totalExamples}
+                {bengaliNumber(visitedExamples.length)}/
+                {bengaliNumber(totalExamples)}
               </Text>
             </View>
           </View>
@@ -429,7 +428,7 @@ export default function LetterActivity({
                         ]}
                       >
                         {item.imageUrl ? (
-                          <Image
+                          <LearningImage
                             source={{ uri: item.imageUrl }}
                             style={styles.exampleImage}
                             resizeMode="contain"

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { learningErrorMessage } from "../utils/learningError";
+import { useEffect, useMemo, useState } from "react";
 
 import { isSupabaseConfigured } from "../../../config/supabase";
 import { env } from "../../../config/env";
 import { getSubject } from "../data/curriculum";
 import {
-  getPublishedChapters,
+  getCachedPublishedChapters,
   type ChapterListItem,
 } from "../services/curriculumService";
 
@@ -28,6 +29,7 @@ export function useChapterPath(classId: number, subjectId: string) {
 
   const [error, setError] = useState<string | null>(null);
 
+  const [fromCache, setFromCache] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const localChapters = useMemo<ChapterPathItem[]>(
@@ -47,44 +49,31 @@ export function useChapterPath(classId: number, subjectId: string) {
     [localSubject],
   );
 
-  const loadChapters = useCallback(async () => {
-    if (!env.USE_REMOTE_CURRICULUM) {
-      setRemoteChapters([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (!isSupabaseConfigured) {
-      setRemoteChapters([]);
-      setLoading(false);
-      setError(
-        "এই build-এ Supabase URL অথবা public anon key configure করা নেই।",
-      );
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const chapters = await getPublishedChapters(classId, subjectId);
-      setRemoteChapters(chapters);
-    } catch (loadError: unknown) {
-      setRemoteChapters([]);
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "অনলাইন chapter list লোড করা যায়নি।",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [classId, subjectId]);
-
   useEffect(() => {
-    void loadChapters();
-  }, [loadChapters, reloadKey]);
+    let active = true;
+    setFromCache(false);
+    setRemoteChapters([]);
+    setError(null);
+    if (!env.USE_REMOTE_CURRICULUM) {
+      setLoading(false);
+    } else if (!isSupabaseConfigured) {
+      setLoading(false);
+      setError("অনলাইন পাঠ এখন প্রস্তুত নয়। একজন বড় মানুষের সাহায্য নাও।");
+    } else {
+      setLoading(true);
+      void getCachedPublishedChapters(classId, subjectId)
+        .then(({ data, fromCache: cached }) => {
+          if (!active) return;
+          setRemoteChapters(data);
+          setFromCache(cached);
+        })
+        .catch((error: unknown) => {
+          if (active) setError(learningErrorMessage(error, "পাঠের তালিকা এখন খুলতে পারছি না। আবার চেষ্টা করো।"));
+        })
+        .finally(() => { if (active) setLoading(false); });
+    }
+    return () => { active = false; };
+  }, [classId, subjectId, reloadKey]);
 
   const supabaseChapters = useMemo<ChapterPathItem[]>(
     () =>
@@ -123,6 +112,7 @@ export function useChapterPath(classId: number, subjectId: string) {
     error,
 
     source,
+    fromCache,
 
     retry: () => setReloadKey((v) => v + 1),
   };

@@ -11,3 +11,9 @@ dist/
 
 android/local.properties
 local.properties
+# Release build exclusions
+/dist-release-test/
+.env
+.env.*
+*.jks
+*.keystore

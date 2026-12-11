@@ -10,6 +10,7 @@ import {
   Linking,
   Pressable,
   RefreshControl,
+  Share,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,7 +18,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import DashboardSafeArea from "../../../components/ui/DashboardSafeArea";
+import DashboardRing from "../../../components/ui/DashboardRing";
+import { bengaliNumber } from "../../../utils/bengaliNumber";
 
 import { env } from "../../../config/env";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -28,15 +31,17 @@ import {
   type ParentLinkRequest,
 } from "../services/parentService";
 
+import { summarizeLearning, learningReportText } from "../utils/learningReport";
+
 const statusText: Record<
   ParentLinkRequest["status"],
   string
 > = {
-  pending: "Child approval-এর অপেক্ষায়",
-  approved: "Approved",
-  rejected: "Rejected",
-  cancelled: "Cancelled",
-  expired: "Expired",
+  pending: "শিক্ষার্থীর অনুমোদনের অপেক্ষায়",
+  approved: "অনুমোদিত",
+  rejected: "প্রত্যাখ্যাত",
+  cancelled: "বাতিল",
+  expired: "মেয়াদ শেষ",
 };
 
 function getStatusText(
@@ -122,8 +127,10 @@ export default function ParentDashboardScreen({
     useState(false);
   const [error, setError] = useState("");
 
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
   const loadDashboard = useCallback(async () => {
     setError("");
+    setLoadingData(true);
 
     try {
       const [nextChildren, nextRequests] =
@@ -134,6 +141,7 @@ export default function ParentDashboardScreen({
 
       setChildren(nextChildren);
       setRequests(nextRequests);
+      setFetchedAt(Date.now());
 
       setSelectedId((current) =>
         nextChildren.some(
@@ -207,6 +215,16 @@ export default function ParentDashboardScreen({
     [children, selectedId],
   );
 
+  const report = selectedChild ? summarizeLearning(selectedChild) : null;
+  const shareReport = async () => {
+    if (!selectedChild || fetchedAt === null || loadingData || error) return;
+    try {
+      await Share.share({ message: learningReportText(selectedChild, fetchedAt) });
+    } catch {
+      Alert.alert("রিপোর্ট শেয়ার করা যায়নি", "আবার চেষ্টা করুন।");
+    }
+  };
+
   const pendingRequests = useMemo(
     () =>
       requests.filter(
@@ -266,8 +284,8 @@ export default function ParentDashboardScreen({
 
     if (!normalizedCode) {
       Alert.alert(
-        "Student ID দিন",
-        "Child-এর Subjects screen থেকে Student ID দেখুন।",
+        "শিক্ষার্থী আইডি দিন",
+        "Child-এর Subjects screen থেকে শিক্ষার্থী আইডি দেখুন।",
       );
       return;
     }
@@ -324,8 +342,8 @@ export default function ParentDashboardScreen({
 
   const confirmLogout = () => {
     Alert.alert(
-      "Parent account থেকে Logout?",
-      "Logout করলে আবার Parent Dashboard দেখতে login করতে হবে।",
+      "অভিভাবকের অ্যাকাউন্ট থেকে বের হোন?",
+      "Logout করলে আবার অভিভাবকের ড্যাশবোর্ড দেখতে login করতে হবে।",
       [
         {
           text: "না",
@@ -365,22 +383,22 @@ export default function ParentDashboardScreen({
     (!isAuthenticated && loadingData)
   ) {
     return (
-      <SafeAreaView style={styles.safe}>
+      <DashboardSafeArea>
         <View style={styles.centerState}>
           <ActivityIndicator
             size="large"
             color="#7553BA"
           />
           <Text style={styles.centerTitle}>
-            Parent Dashboard খুলছে…
+            অভিভাবকের ড্যাশবোর্ড খুলছে…
           </Text>
         </View>
-      </SafeAreaView>
+      </DashboardSafeArea>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <DashboardSafeArea>
       <View style={styles.page}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -412,7 +430,7 @@ export default function ParentDashboardScreen({
             <View style={styles.header}>
               <View style={styles.headerCopy}>
                 <Text style={styles.headerEyebrow}>
-                  PARENT AREA
+                  অভিভাবকের অংশ
                 </Text>
                 <Text
                   style={[
@@ -421,7 +439,7 @@ export default function ParentDashboardScreen({
                       styles.headerTitleTablet,
                   ]}
                 >
-                  Parent Dashboard
+                  অভিভাবকের ড্যাশবোর্ড
                 </Text>
                 <Text style={styles.parentName}>
                   {user?.name ??
@@ -433,7 +451,7 @@ export default function ParentDashboardScreen({
               <View style={styles.headerActions}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Refresh dashboard"
+                  accessibilityLabel="রিপোর্ট আবার সংগ্রহ করুন"
                   disabled={loadingData}
                   onPress={() =>
                     void loadDashboard()
@@ -482,7 +500,7 @@ export default function ParentDashboardScreen({
 
                 <View style={styles.errorCopy}>
                   <Text style={styles.errorTitle}>
-                    Dashboard data পাওয়া যায়নি
+                    রিপোর্ট পাওয়া যায়নি
                   </Text>
                   <Text
                     style={styles.errorText}
@@ -511,7 +529,7 @@ export default function ParentDashboardScreen({
 
               <View style={styles.heroCopy}>
                 <Text style={styles.heroEyebrow}>
-                  FAMILY LEARNING
+                  পরিবারের শেখা
                 </Text>
                 <Text
                   style={[
@@ -526,8 +544,7 @@ export default function ParentDashboardScreen({
                   {"\n"}এক নজরে দেখুন
                 </Text>
                 <Text style={styles.heroText}>
-                  Progress, stars এবং subject
-                  performance নিরাপদে monitor করুন।
+                  অগ্রগতি, তারা ও বিষয়ভিত্তিক তথ্য দেখুন।
                 </Text>
               </View>
 
@@ -542,7 +559,7 @@ export default function ParentDashboardScreen({
                   ☁️
                 </Text>
                 <Text style={styles.cloudBadgeText}>
-                  Cloud sync active
+                  অনলাইন রিপোর্ট
                 </Text>
               </View>
             </View>
@@ -551,19 +568,19 @@ export default function ParentDashboardScreen({
               <MetricCard
                 icon="👧"
                 value={children.length}
-                label="Linked children"
+                label="সংযুক্ত শিক্ষার্থী"
                 backgroundColor="#EEE6FF"
               />
               <MetricCard
                 icon="⭐"
                 value={totalStars}
-                label="Total stars"
+                label="মোট তারা"
                 backgroundColor="#FFF1C8"
               />
               <MetricCard
                 icon="📈"
                 value={`${averageProgress}%`}
-                label="Average progress"
+                label="গড় অগ্রগতি"
                 backgroundColor="#E1F5DD"
               />
             </View>
@@ -578,7 +595,7 @@ export default function ParentDashboardScreen({
 
                 <View style={styles.cardHeaderCopy}>
                   <Text style={styles.cardEyebrow}>
-                    CONNECT CHILD
+                    শিক্ষার্থী সংযোগ
                   </Text>
                   <Text style={styles.cardTitle}>
                     সন্তানকে যুক্ত করুন
@@ -587,9 +604,7 @@ export default function ParentDashboardScreen({
               </View>
 
               <Text style={styles.helperText}>
-                শিশুর নাম এবং Child-এর Subjects
-                screen-এ থাকা Student ID লিখে
-                link request পাঠান।
+                শিশুর নাম ও বইয়ের পর্দায় থাকা শিক্ষার্থী আইডি লিখে সংযোগের অনুরোধ পাঠান।
               </Text>
 
               <View style={styles.nameInputWrap}>
@@ -609,7 +624,7 @@ export default function ParentDashboardScreen({
                   selectionColor="#7553BA"
                   returnKeyType="next"
                   style={styles.codeInput}
-                  accessibilityLabel="Child name"
+                  accessibilityLabel="শিশুর নাম"
                 />
               </View>
 
@@ -633,7 +648,7 @@ export default function ParentDashboardScreen({
                     selectionColor="#7553BA"
                     returnKeyType="send"
                     style={styles.codeInput}
-                    accessibilityLabel="Student ID"
+                    accessibilityLabel="শিক্ষার্থী আইডি"
                   />
                 </View>
 
@@ -715,7 +730,7 @@ export default function ParentDashboardScreen({
                               styles.requestId
                             }
                           >
-                            Request #
+                            অনুরোধ #
                             {request.id.slice(0, 8)}
                           </Text>
                         </View>
@@ -730,7 +745,7 @@ export default function ParentDashboardScreen({
                               styles.pendingText
                             }
                           >
-                            Pending
+                            অপেক্ষমাণ
                           </Text>
                         </View>
                       </View>
@@ -743,7 +758,7 @@ export default function ParentDashboardScreen({
             <View style={styles.sectionHeader}>
               <View>
                 <Text style={styles.sectionEyebrow}>
-                  CHILD PROFILES
+                  শিক্ষার্থীর পরিচিতি
                 </Text>
                 <Text style={styles.sectionTitle}>
                   আমার সন্তান
@@ -751,7 +766,7 @@ export default function ParentDashboardScreen({
               </View>
 
               <Text style={styles.childCount}>
-                {children.length} linked
+                {bengaliNumber(children.length)} জন যুক্ত
               </Text>
             </View>
 
@@ -819,7 +834,7 @@ export default function ParentDashboardScreen({
                             styles.childClassActive,
                         ]}
                       >
-                        Class {child.classLevel}
+                        শ্রেণি {bengaliNumber(child.classLevel)}
                       </Text>
 
                       {active ? (
@@ -841,12 +856,10 @@ export default function ParentDashboardScreen({
                   </Text>
                 </View>
                 <Text style={styles.emptyTitle}>
-                  এখনো কোনো child link হয়নি
+                  এখনো কোনো শিক্ষার্থী যুক্ত হয়নি
                 </Text>
                 <Text style={styles.emptyText}>
-                  উপরে শিশুর নাম ও Student ID
-                  দিয়ে request পাঠান, তারপর child
-                  device থেকে Allow Parent চাপুন।
+                  উপরে শিশুর নাম ও শিক্ষার্থী আইডি দিয়ে অনুরোধ পাঠান। তারপর শিশুর ডিভাইস থেকে অনুমোদন দিন।
                 </Text>
               </View>
             )}
@@ -861,12 +874,12 @@ export default function ParentDashboardScreen({
                           styles.progressEyebrow
                         }
                       >
-                        SELECTED CHILD
+                        নির্বাচিত শিক্ষার্থী
                       </Text>
                       <Text
                         style={styles.progressTitle}
                       >
-                        Progress Overview
+                        শেখার অগ্রগতি
                       </Text>
                     </View>
 
@@ -878,8 +891,7 @@ export default function ParentDashboardScreen({
                           styles.classBadgeText
                         }
                       >
-                        Class{" "}
-                        {selectedChild.classLevel}
+                        শ্রেণি {bengaliNumber(selectedChild.classLevel)}
                       </Text>
                     </View>
                   </View>
@@ -931,19 +943,35 @@ export default function ParentDashboardScreen({
                           value={
                             selectedChild.totalStars
                           }
-                          label="Stars"
+                          label="তারা"
                         />
                         <ScorePill
                           icon="🏆"
                           value={
                             selectedChild.totalPoints
                           }
-                          label="Points"
+                          label="পয়েন্ট"
                         />
                       </View>
                     </View>
                   </View>
 
+                  <View style={styles.reportSummary}>
+                    <Text style={styles.reportTitle}>পাঠ সম্পন্ন করার সারসংক্ষেপ</Text>
+                    {report?.available ? <>
+                      <View style={styles.reportRow}>
+                        <MetricCard icon="✓" value={report.completed} label="সম্পন্ন পাঠ" backgroundColor="#DFF5DB" />
+                        <MetricCard icon="📚" value={report.remaining} label="বাকি পাঠ" backgroundColor="#FFFFFF" />
+                      </View>
+                      <Text style={styles.reportNote}>মোট {bengaliNumber(report.total)}টি পাঠের মধ্যে {bengaliNumber(report.percentage ?? 0)}% শেষ।</Text>
+                    </> : <Text style={styles.reportNote}>পাঠের পূর্ণাঙ্গ তথ্য পাওয়া যায়নি।</Text>}
+                    <Text style={styles.reportNote}>এই রিপোর্ট নিবন্ধিত শ্রেণির পাঠের তথ্য দেখায়। পাঠ শেষের হার পরীক্ষার নম্বর নয়।</Text>
+                    {fetchedAt !== null && <Text style={styles.reportNote}>সর্বশেষ রিপোর্ট সংগ্রহ: {new Date(fetchedAt).toLocaleString('bn-BD')}</Text>}
+                    {!!error && <Text style={styles.reportNote}>নতুন তথ্য পাওয়া যায়নি। আগের রিপোর্ট দেখানো হচ্ছে।</Text>}
+                    <Pressable accessibilityRole="button" disabled={loadingData || !!error || fetchedAt === null} onPress={() => void shareReport()} style={[styles.reportShare, (loadingData || !!error || fetchedAt === null) && {opacity: 0.5}]}>
+                      <Text style={styles.reportShareText}>↗ শেখার রিপোর্ট শেয়ার করুন</Text>
+                    </Pressable>
+                  </View>
                   <Text
                     style={
                       styles.subjectSectionTitle
@@ -968,7 +996,7 @@ export default function ParentDashboardScreen({
                               subject.titleEn ||
                               subject.subjectId
                             }
-                            detail={`${subject.completedChapters}/${subject.totalChapters} chapter`}
+                            detail={`${bengaliNumber(subject.completedChapters)}/${bengaliNumber(subject.totalChapters)}টি পাঠ শেষ`}
                             value={
                               subject.percentage
                             }
@@ -991,12 +1019,14 @@ export default function ParentDashboardScreen({
                       <Text
                         style={styles.noProgressText}
                       >
-                        Published chapter complete
-                        করলে এখানে subject progress
-                        দেখা যাবে।
+                        প্রকাশিত পাঠ শেষ করলে এখানে বিষয়ভিত্তিক অগ্রগতি দেখা যাবে।
                       </Text>
                     </View>
                   )}
+                  <View style={styles.reportSummary}>
+                    <Text style={styles.reportTitle}>আরও অনুশীলনের তথ্য</Text>
+                    <Text style={styles.reportNote}>বর্তমান অনলাইন রিপোর্টে ভুল উত্তর বা পুনরায় অনুশীলনের বিস্তারিত নেই। শুধু অসম্পন্ন পাঠের সংখ্যা থেকে দুর্বলতা নির্ধারণ করা যায় না।</Text>
+                  </View>
                 </View>
 
                 <View style={styles.backupCard}>
@@ -1012,14 +1042,12 @@ export default function ParentDashboardScreen({
                     <Text
                       style={styles.backupTitle}
                     >
-                      Cloud backup active
+                      সংযুক্ত শিক্ষার্থীর রিপোর্ট
                     </Text>
                     <Text
                       style={styles.backupText}
                     >
-                      এই child Parent account-এর
-                      সঙ্গে securely linked। Progress
-                      Supabase-এ সংরক্ষিত থাকবে।
+                      এখানে সার্ভারে সংরক্ষিত অগ্রগতি দেখা যায়। অফলাইনের নতুন ফলাফল পাঠানো না হওয়া পর্যন্ত এখানে নাও দেখা যেতে পারে।
                     </Text>
                   </View>
 
@@ -1027,7 +1055,7 @@ export default function ParentDashboardScreen({
                     <Text
                       style={styles.activeBadgeText}
                     >
-                      Active
+                      সংযুক্ত
                     </Text>
                   </View>
                 </View>
@@ -1050,12 +1078,12 @@ export default function ParentDashboardScreen({
                   <Text
                     style={styles.accountEyebrow}
                   >
-                    ACCOUNT
+                    অ্যাকাউন্ট
                   </Text>
                   <Text
                     style={styles.accountTitle}
                   >
-                    Parent settings
+                    অভিভাবকের সেটিংস
                   </Text>
                 </View>
               </View>
@@ -1077,8 +1105,8 @@ export default function ParentDashboardScreen({
                 </Text>
                 <Text style={styles.logoutText}>
                   {loggingOut
-                    ? "Logout হচ্ছে…"
-                    : "Parent account থেকে Logout"}
+                    ? "বের হচ্ছেন…"
+                    : "অভিভাবকের অ্যাকাউন্ট থেকে বের হোন"}
                 </Text>
                 <Text style={styles.rowArrow}>
                   ›
@@ -1096,7 +1124,7 @@ export default function ParentDashboardScreen({
                   🗑️
                 </Text>
                 <Text style={styles.deleteText}>
-                  Account ও data deletion request
+                  অ্যাকাউন্ট ও তথ্য মুছে ফেলার অনুরোধ
                 </Text>
                 <Text style={styles.rowArrow}>
                   ›
@@ -1106,7 +1134,7 @@ export default function ParentDashboardScreen({
           </View>
         </ScrollView>
       </View>
-    </SafeAreaView>
+    </DashboardSafeArea>
   );
 }
 
@@ -1135,7 +1163,7 @@ function MetricCard({
         adjustsFontSizeToFit
         minimumFontScale={0.7}
       >
-        {value}
+        {bengaliNumber(value)}
       </Text>
       <Text style={styles.metricLabel}>
         {label}
@@ -1144,28 +1172,8 @@ function MetricCard({
   );
 }
 
-function ProgressRing({
-  value,
-}: {
-  value: number;
-}) {
-  const safeValue = Math.max(
-    0,
-    Math.min(100, Math.round(value)),
-  );
-
-  return (
-    <View style={styles.progressRing}>
-      <View style={styles.progressRingInner}>
-        <Text style={styles.progressRingValue}>
-          {safeValue}%
-        </Text>
-        <Text style={styles.progressRingLabel}>
-          complete
-        </Text>
-      </View>
-    </View>
-  );
+function ProgressRing({ value }: { value: number }) {
+  return <DashboardRing value={value} size={105} />;
 }
 
 function ScorePill({
@@ -1182,7 +1190,7 @@ function ScorePill({
       <Text style={styles.scoreIcon}>{icon}</Text>
       <View>
         <Text style={styles.scoreValue}>
-          {value}
+          {bengaliNumber(value)}
         </Text>
         <Text style={styles.scoreLabel}>
           {label}
@@ -1227,7 +1235,7 @@ function ProgressBar({
         </View>
 
         <Text style={styles.progressValue}>
-          {safeValue}%
+          {bengaliNumber(safeValue)}%
         </Text>
       </View>
 
@@ -1420,11 +1428,17 @@ const styles = StyleSheet.create({
     color: "#A44545",
   },
 
+  reportSummary: { marginTop: 16, padding: 14, borderRadius: 16, backgroundColor: '#F1EBFF', gap: 8 },
+  reportTitle: { fontWeight: '800', fontSize: 16, color: '#5B3D9C' },
+  reportRow: { flexDirection: 'row', gap: 8 },
+  reportNote: { color: '#51465E', fontSize: 13, lineHeight: 20 },
+  reportShare: { minHeight: 48, borderRadius: 16, padding: 12, backgroundColor: '#7653BD', justifyContent: 'center', alignItems: 'center' },
+  reportShareText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   hero: {
     position: "relative",
     overflow: "hidden",
-    minHeight: 245,
-    padding: 23,
+    minHeight: 164,
+    padding: 18,
     borderRadius: 30,
     backgroundColor: "#CBBBF2",
   },
@@ -1453,7 +1467,7 @@ const styles = StyleSheet.create({
 
   heroCopy: {
     zIndex: 2,
-    width: "65%",
+    width: "72%",
   },
 
   heroEyebrow: {
@@ -1465,15 +1479,15 @@ const styles = StyleSheet.create({
 
   heroTitle: {
     marginTop: 6,
-    fontSize: 30,
-    lineHeight: 37,
+    fontSize: 23,
+    lineHeight: 30,
     fontWeight: "900",
     color: "#171419",
   },
 
   heroTitleSmall: {
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 21,
+    lineHeight: 28,
   },
 
   heroTitleTablet: {
@@ -1493,27 +1507,26 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 28,
     right: 23,
-    width: 108,
-    height: 108,
+    width: 70,
+    height: 70,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 6,
     borderColor:
       "rgba(255,255,255,0.78)",
-    borderRadius: 54,
+    borderRadius: 35,
     backgroundColor:
       "rgba(255,255,255,0.48)",
   },
 
   heroIcon: {
-    fontSize: 49,
+    fontSize: 32,
   },
 
   cloudBadge: {
-    position: "absolute",
-    left: 23,
-    bottom: 22,
-    minHeight: 39,
+    alignSelf: "flex-start",
+    marginTop: 10,
+    minHeight: 32,
     flexDirection: "row",
     alignItems: "center",
     gap: 7,

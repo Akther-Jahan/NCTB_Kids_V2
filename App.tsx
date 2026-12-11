@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Animated,
   Image,
   StyleSheet,
@@ -8,27 +9,31 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 
 import RootNavigator from "./src/navigation/RootNavigator";
 import { AuthProvider } from "./src/contexts/AuthContext";
-import { useGamificationStore } from "./src/features/gamification/store/gamificationStore";
 import { useStudentStore } from "./src/features/student/store/studentStore";
-import { useLessonSessionStore } from "./src/features/learning/store/lessonSessionStore";
+
+import { flushPendingProgress } from "./src/features/learning/services/syncService";
 
 function AppContent() {
   const [ready, setReady] = useState(false);
+  const studentId = useStudentStore(state => state.student?.id);
+  useEffect(() => {
+    if (!ready || !studentId) return;
+    const flush = () => { if (AppState.currentState === "active") void flushPendingProgress(studentId); };
+    flush();
+    const timer = setInterval(flush, 60000);
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") flush(); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [ready, studentId]);
 
   const logoScale = useRef(new Animated.Value(0.9)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
 
-  const loadProgress = useGamificationStore(
-    (state) => state.loadLocalProgress,
-  );
   const loadStudent = useStudentStore(
     (state) => state.loadStudent,
-  );
-  const loadLessonSessions = useLessonSessionStore(
-    (state) => state.loadSessions,
   );
 
   useEffect(() => {
@@ -50,11 +55,7 @@ function AppContent() {
   useEffect(() => {
     let active = true;
 
-    Promise.all([
-      loadProgress(),
-      loadStudent(),
-      loadLessonSessions(),
-    ])
+    loadStudent()
       .catch((error) => {
         console.warn("Local restore failed", error);
       })
@@ -67,11 +68,7 @@ function AppContent() {
     return () => {
       active = false;
     };
-  }, [
-    loadLessonSessions,
-    loadProgress,
-    loadStudent,
-  ]);
+  }, [loadStudent]);
 
   if (!ready) {
     return (
@@ -134,9 +131,11 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }
 

@@ -1,7 +1,7 @@
+import LearningImage from "./ui/LearningImage";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -208,7 +208,7 @@ export default function VoiceActivity({ activity, onComplete }: Props) {
 
     completedRef.current = true;
     setFinished(true);
-    setMessage("চমৎকার! এই অনুশীলন শেষ হয়েছে 🌟");
+    setMessage("চমৎকার! বলার অনুশীলন শেষ হয়েছে 🌟");
 
     // Stop audio before notifying the parent. The parent can immediately
     // unmount this component after onComplete().
@@ -227,16 +227,9 @@ export default function VoiceActivity({ activity, onComplete }: Props) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.hero}>
-        <MimiCharacter emotion={isRecording ? "talking" : finished ? "celebrate" : "happy"} size={154} />
-        <View style={styles.guidePill}>
-          <Text style={styles.guideDot}>●</Text>
-          <Text style={styles.guideText}>মিমির সাথে বলি</Text>
-        </View>
-      </View>
-
       <View style={styles.promptCard}>
         <View style={styles.promptTopRow}>
+          <MimiCharacter emotion={isRecording ? "talking" : finished ? "celebrate" : "happy"} size={76} />
           <View style={styles.promptCopy}>
             <Text style={styles.promptEyebrow}>শুনে বলো</Text>
             <Text style={styles.promptText}>{data.prompt || "শব্দটি শুনে বলো"}</Text>
@@ -249,7 +242,7 @@ export default function VoiceActivity({ activity, onComplete }: Props) {
 
         <View style={styles.wordStage}>
           {data.imageUrl ? (
-            <Image source={{ uri: data.imageUrl }} style={styles.image} resizeMode="contain" />
+            <LearningImage source={{ uri: data.imageUrl }} style={styles.image} resizeMode="contain" />
           ) : data.emoji ? (
             <Text style={styles.emoji}>{data.emoji}</Text>
           ) : null}
@@ -263,9 +256,9 @@ export default function VoiceActivity({ activity, onComplete }: Props) {
         </Text>
         <Text style={styles.recordHelper}>
           {isRecording
-            ? "বলা শেষ হলে নিচের Stop বোতামে চাপ দাও।"
+            ? "বলা শেষ হলে রেকর্ড বন্ধ করো।"
             : recordedUri
-              ? "নিজের কথা শোনো, চাইলে আবার রেকর্ড করো।"
+              ? "নিজের কথা শুনে মিলিয়ে দেখো। চাইলে আবার রেকর্ড করো।"
               : "রেকর্ড চাপ দিয়ে শব্দটি পরিষ্কার করে বলো।"}
         </Text>
 
@@ -320,7 +313,7 @@ const styles = StyleSheet.create({
   listenIcon: { fontSize: 20 },
   listenLabel: { marginTop: 2, fontSize: 9, fontWeight: "900", color: "#287DA4" },
   wordStage: { minHeight: 126, marginTop: 14, paddingHorizontal: 14, paddingVertical: 16, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "#F7F3FC" },
-  image: { width: 150, height: 118 },
+  image: { width: "100%", aspectRatio: 16 / 9 },
   emoji: { fontSize: 66 },
   word: { marginTop: 8, fontSize: 32, lineHeight: 40, fontWeight: "900", textAlign: "center", color: "#28222B" },
   recordCard: { width: "100%", marginTop: 14, padding: 16, borderRadius: 24, borderWidth: 2, borderColor: "#E5DDEF", backgroundColor: "#FBF9FD" },

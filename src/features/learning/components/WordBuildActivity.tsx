@@ -1,3 +1,6 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
+import { normalizeDigits } from "../../../utils/normalizeDigits";
+import { ActivityHeader } from "./ui";
 import React, {
   useCallback,
   useEffect,
@@ -93,6 +96,8 @@ export default function WordBuildActivity({
   const isTablet = width >= 600;
   const { data } = activity;
 
+  const numeric = data.letters.length > 0 && data.letters.every(v => /^[0-9০-৯]+$/.test(v)) && /^[0-9০-৯]+$/.test(data.answer);
+  const display = (v: string) => numeric ? v.replace(/[0-9]/g, d => "০১২৩৪৫৬৭৮৯"[Number(d)]) : v;
   const tileCount = data.letters.length;
   const emptySlots = useMemo(
     () => Array<number | null>(tileCount).fill(null),
@@ -382,9 +387,9 @@ export default function WordBuildActivity({
   };
 
   const checkWord = () => {
-    if (completed || filledCount !== tileCount) return;
+    if (completedRef.current || completed || filledCount !== tileCount) return;
 
-    if (word === data.answer) {
+    if (numeric ? normalizeDigits(word) === normalizeDigits(data.answer) : word === data.answer) {
       registerAttempt(true);
       completedRef.current = true;
       setCompleted(true);
@@ -392,20 +397,20 @@ export default function WordBuildActivity({
       setRewardVisible(true);
       runSuccessAnimation();
       void speakLearningVoice(
-        `${data.answer}। দারুণ! তুমি ${data.answer} শব্দটি তৈরি করেছো।`,
+        numeric ? "দারুণ! সঠিক ক্রমে সংখ্যা সাজিয়েছো।" : `${data.answer}। দারুণ! তুমি ${data.answer} শব্দটি তৈরি করেছো।`,
       );
       onCompleteRef.current();
       return;
     }
 
-    let message = "শব্দটি ঠিক হয়নি। ভুল জায়গাটি বদলে আবার যাচাই করো।";
+    let message = numeric ? "সংখ্যার ক্রম ঠিক হয়নি। আবার যাচাই করো।" : "শব্দটি ঠিক হয়নি। ভুল জায়গাটি বদলে আবার যাচাই করো।";
 
-    if (expected) {
+    if (expected && !numeric) {
       const mismatch = assembledLetters.findIndex(
         (letter, index) => letter !== expected[index],
       );
       if (mismatch >= 0) {
-        message = `${mismatch + 1} নম্বর জায়গাটি আবার দেখো। পুরো শব্দ নতুন করে শুরু করতে হবে না।`;
+        message = `${bengaliNumber(mismatch + 1)} নম্বর জায়গাটি আবার দেখো। সবগুলো নতুন করে বসাতে হবে না।`;
       }
     }
 
@@ -432,7 +437,7 @@ export default function WordBuildActivity({
     inputRange: [-1, 0, 1],
     outputRange: [-9, 0, 9],
   });
-  const characterSize = isTablet ? 195 : isSmallPhone ? 120 : 145;
+  const characterSize = isTablet ? 112 : width < 360 ? 84 : 92;
 
   return (
     <Animated.View
@@ -444,28 +449,12 @@ export default function WordBuildActivity({
       <RewardToast
         visible={rewardVisible}
         title="দারুণ!"
-        message="শব্দটি সঠিক হয়েছে"
+        message={numeric ? "সংখ্যার ক্রম সঠিক হয়েছে" : "শব্দটি সঠিক হয়েছে"}
         stars={1}
         onHidden={() => setRewardVisible(false)}
       />
 
-      <View style={styles.header}>
-        <View style={styles.headerIcon}><Text style={styles.headerIconText}>🧩</Text></View>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>শব্দ বানাই</Text>
-          <Text style={styles.title}>{activity.title ?? "শব্দ বানাই"}</Text>
-        </View>
-        <View style={styles.attemptBadge}>
-          <Text style={styles.attemptLabel}>চেষ্টা</Text>
-          <Text style={styles.attemptValue}>{Math.min(localAttempts + 1, limit)}/{limit}</Text>
-        </View>
-        <Pressable
-          onPress={() => void speakLearningVoice(data.answer, { language: data.locale })}
-          style={styles.wordVoiceButton}
-        >
-          <Text style={styles.wordVoiceText}>🔊 শব্দ শুনি</Text>
-        </Pressable>
-      </View>
+      <ActivityHeader icon="🧩" title={numeric ? "সংখ্যা সাজাই" : activity.title ?? "শব্দ বানাই"} attempts={localAttempts} maxAttempts={limit} onListen={() => void speakLearningVoice(data.prompt, { language: data.locale })} />
 
       <View style={styles.progressTrack}>
         <View style={[styles.progressFill, { width: `${completed ? 100 : progress}%` }]} />
@@ -483,7 +472,7 @@ export default function WordBuildActivity({
           size={characterSize}
         />
         <View style={styles.promptCard}>
-          <Text style={styles.promptLabel}>তোমার mission</Text>
+          <Text style={styles.promptLabel}>তোমার কাজ</Text>
           <Text style={styles.promptText}>{data.prompt}</Text>
           <Pressable
             onPress={() => void speakLearningVoice(data.prompt, { language: data.locale })}
@@ -496,10 +485,10 @@ export default function WordBuildActivity({
 
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionEyebrow}>তোমার শব্দ</Text>
-          <Text style={styles.sectionTitle}>অক্ষর বসাও বা জায়গা বদলাও</Text>
+          <Text style={styles.sectionEyebrow}>{numeric ? "তোমার সাজানো সংখ্যা" : "তোমার শব্দ"}</Text>
+          <Text style={styles.sectionTitle}>{numeric ? "সংখ্যা বসাও বা জায়গা বদলাও" : "অক্ষর বসাও বা জায়গা বদলাও"}</Text>
         </View>
-        <Text style={styles.counter}>{filledCount}/{tileCount}</Text>
+        <Text style={styles.counter}>{bengaliNumber(filledCount)}/{bengaliNumber(tileCount)}</Text>
       </View>
 
       <Animated.View
@@ -536,7 +525,7 @@ export default function WordBuildActivity({
                   {tileIndex !== null && letter ? (
                     <DraggableTile
                       tileIndex={tileIndex}
-                      label={letter}
+                      label={display(letter)}
                       compact
                       disabled={completed}
                       selected={slotSelected}
@@ -553,25 +542,25 @@ export default function WordBuildActivity({
         </View>
 
         <Text style={[styles.preview, wrong && styles.previewWrong, completed && styles.previewCorrect]}>
-          {word || "অক্ষরগুলো এখানে বসাও"}
+          {word ? display(word) : numeric ? "সংখ্যাগুলো এখানে বসাও" : "অক্ষরগুলো এখানে বসাও"}
         </Text>
 
         <View style={[styles.feedback, wrong && styles.feedbackWrong, completed && styles.feedbackCorrect]}>
           <Text style={styles.feedbackIcon}>{completed ? "🏆" : wrong ? "💡" : "↕️"}</Text>
           <Text style={styles.feedbackText}>
             {completed
-              ? "অসাধারণ! শব্দটি সঠিক হয়েছে।"
+              ? numeric ? "অসাধারণ! সংখ্যার ক্রম সঠিক হয়েছে।" : "অসাধারণ! শব্দটি সঠিক হয়েছে।"
               : wrong
                 ? wrongMessage
-                : "Drag করে slot-এ রাখো। চাইলে tile চাপ দিয়ে তারপর slot চাপতে পারো।"}
+                : numeric ? "সংখ্যা টেনে ঘরে রাখো অথবা সংখ্যা ও ঘরে চাপ দাও।" : "অক্ষর টেনে খালি ঘরে রাখো। অথবা অক্ষরে চাপ দিয়ে ঘরে চাপ দাও।"}
           </Text>
         </View>
       </Animated.View>
 
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionEyebrow}>অক্ষরের টুকরা</Text>
-          <Text style={styles.sectionTitle}>যে অক্ষর লাগবে সেটি নাও</Text>
+          <Text style={styles.sectionEyebrow}>{numeric ? "সংখ্যার কার্ড" : "অক্ষরের টুকরা"}</Text>
+          <Text style={styles.sectionTitle}>{numeric ? "যে সংখ্যা লাগবে সেটি নাও" : "যে অক্ষর লাগবে সেটি নাও"}</Text>
         </View>
       </View>
 
@@ -584,7 +573,7 @@ export default function WordBuildActivity({
             <DraggableTile
               key={`${letter}-${tileIndex}`}
               tileIndex={tileIndex}
-              label={letter}
+              label={display(letter)}
               disabled={completed}
               selected={selectedTile === tileIndex}
               onTap={() => tapBankTile(tileIndex)}
@@ -593,7 +582,7 @@ export default function WordBuildActivity({
           );
         })}
         {filledCount === tileCount ? (
-          <Text style={styles.bankEmpty}>সব অক্ষর slot-এ আছে ✓</Text>
+          <Text style={styles.bankEmpty}>{numeric ? "সব সংখ্যা বসানো হয়েছে" : "সব অক্ষর ঘরে বসানো হয়েছে"} • যাচাই করো</Text>
         ) : null}
       </View>
 
@@ -603,7 +592,7 @@ export default function WordBuildActivity({
           onPress={undo}
           style={[styles.controlButton, (history.length === 0 || completed) && styles.controlDisabled]}
         >
-          <Text style={styles.controlText}>↶ Undo</Text>
+          <Text style={styles.controlText}>↶ আগেরটি ফেরাই</Text>
         </Pressable>
         <Pressable
           disabled={filledCount === 0 || completed}
@@ -689,7 +678,7 @@ function DraggableTile({
     <Animated.View
       {...responder.panHandlers}
       accessibilityRole="button"
-      accessibilityLabel={`${label} অক্ষর`}
+      accessibilityLabel={label}
       style={[
         compact ? styles.slotTile : styles.bankTile,
         selected && styles.tileSelected,
@@ -720,13 +709,13 @@ const styles = StyleSheet.create({
   wordVoiceText: { fontSize: 9, fontWeight: "900", color: "#287DA4" },
   progressTrack: { width: "100%", height: 8, overflow: "hidden", marginTop: 12, borderRadius: 4, backgroundColor: "#E7E1EA" },
   progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#7653BD" },
-  guideCard: { width: "100%", alignItems: "center", marginTop: 13, paddingTop: 6, paddingBottom: 14, borderRadius: 26, backgroundColor: "#E8DFFA" },
-  promptCard: { width: "92%", minHeight: 70, marginTop: -10, padding: 13, paddingRight: 52, borderRadius: 20, backgroundColor: "#FFFFFF" },
-  promptLabel: { fontSize: 9, fontWeight: "900", color: "#8B8290" },
+  guideCard: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, padding: 8, borderRadius: 24, backgroundColor: "#E5DBFA", overflow: "hidden" },
+  promptCard: { flex: 1, minWidth: 0, minHeight: 70, padding: 12, paddingRight: 52, borderRadius: 20, backgroundColor: "#FFFFFF" },
+  promptLabel: { fontSize: 13, fontWeight: "900", color: "#8B8290" },
   promptText: { marginTop: 4, fontSize: 16, lineHeight: 23, fontWeight: "900", color: "#302A34" },
   listenCircle: { position: "absolute", right: 10, top: 16, width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "#EAF5FF" },
   sectionHeader: { width: "100%", marginTop: 17, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sectionEyebrow: { fontSize: 8, letterSpacing: 1.1, fontWeight: "900", color: "#9A919E" },
+  sectionEyebrow: { fontSize: 13, letterSpacing: 1.1, fontWeight: "900", color: "#9A919E" },
   sectionTitle: { marginTop: 2, fontSize: 14, fontWeight: "900", color: "#302A34" },
   counter: { minWidth: 48, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, textAlign: "center", fontSize: 11, fontWeight: "900", color: "#7653BD", backgroundColor: "#EEE6FF" },
   answerCard: { width: "100%", marginTop: 9, padding: 13, borderWidth: 2, borderColor: "#E3DEE6", borderRadius: 22, backgroundColor: "#FBFAFC" },

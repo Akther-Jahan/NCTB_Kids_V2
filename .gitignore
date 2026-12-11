@@ -37,3 +37,7 @@ PHASE1_SETUP.zip
 
 .idea/
 /android/
+.vercel
+.env*
+
+/dist-release-test/

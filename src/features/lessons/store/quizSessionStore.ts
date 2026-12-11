@@ -16,7 +16,7 @@ type QuizSession = {
 
 type QuizSessionStore = {
   sessions: Record<string, QuizSession>;
-  load: () => Promise<void>;
+  load: (studentId?: string) => Promise<void>;
   ensureSession: (chapterId: string, questionIds: string[]) => void;
   recordAttempt: (
     chapterId: string,
@@ -28,28 +28,31 @@ type QuizSessionStore = {
   clearSession: (chapterId: string) => void;
 };
 
-const STORAGE_KEY = 'nctb_kids_quiz_sessions_v1';
+const STORAGE_KEY = 'nctb_kids_quiz_sessions_v2';
+let activeKey: string | null = null;
+let loadVersion = 0;
 
 const persist = async (sessions: Record<string, QuizSession>) => {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+  const key = activeKey;
+  if (key) await AsyncStorage.setItem(key, JSON.stringify(sessions));
 };
 
 export const useQuizSessionStore = create<QuizSessionStore>((set, get) => ({
   sessions: {},
 
-  load: async () => {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-
-    if (!raw) {
-      return;
+  load: async (studentId) => {
+    const version = ++loadVersion;
+    const key = studentId ? `${STORAGE_KEY}:${studentId}` : null;
+    activeKey = null;
+    set({ sessions: {} });
+    if (!key) return;
+    const raw = await AsyncStorage.getItem(key);
+    if (version !== loadVersion) return;
+    if (raw) {
+      try { set({ sessions: JSON.parse(raw) as Record<string, QuizSession> }); }
+      catch { console.warn('Invalid student quiz sessions'); }
     }
-
-    try {
-      set({ sessions: JSON.parse(raw) as Record<string, QuizSession> });
-    } catch {
-      await AsyncStorage.removeItem(STORAGE_KEY);
-      set({ sessions: {} });
-    }
+    activeKey = key;
   },
 
   ensureSession: (chapterId, questionIds) => {

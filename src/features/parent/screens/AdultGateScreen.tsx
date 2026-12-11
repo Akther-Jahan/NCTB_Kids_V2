@@ -1,5 +1,4 @@
 import React, {
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -51,10 +50,7 @@ export default function AdultGateScreen({
 
   const { isAuthenticated, loading } = useAuth();
 
-  const challenge = useMemo(
-    () => createChallenge(),
-    [],
-  );
+  const [challenge, setChallenge] = useState(createChallenge);
 
   const inputRef = useRef<TextInput>(null);
 
@@ -64,6 +60,18 @@ export default function AdultGateScreen({
     );
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
+
+  const refreshChallenge = () => {
+    if (loading) return;
+    setChallenge(previous => {
+      const next = createChallenge();
+      if (next.a !== previous.a || next.b !== previous.b) return next;
+      const answer = previous.answer === 39 ? 15 : previous.answer + 1;
+      return { a: previous.b + answer, b: previous.b, answer };
+    });
+    setValue("");
+    setError("");
+  };
 
   const verify = () => {
     if (loading) {
@@ -251,6 +259,9 @@ export default function AdultGateScreen({
                 >
                   {challenge.a} − {challenge.b} = ?
                 </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="নতুন অঙ্ক নিন" disabled={loading} onPress={refreshChallenge} style={styles.refreshButton}>
+                  <Text style={styles.refreshText}>↻ নতুন অঙ্ক</Text>
+                </Pressable>
               </View>
 
               <Text style={styles.inputLabel}>
@@ -263,7 +274,7 @@ export default function AdultGateScreen({
                 editable={!loading}
                 onChangeText={(nextValue) => {
                   setValue(
-                    nextValue.replace(
+                    nextValue.replace(/[০-৯]/g, d => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(
                       /[^0-9]/g,
                       "",
                     ),
@@ -534,6 +545,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: "#F1EBFF",
   },
+  refreshButton: { minHeight: 48, paddingHorizontal: 18, marginTop: 8, borderRadius: 24, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  refreshText: { color: "#4C337F", fontWeight: "800", fontSize: 15 },
   questionLabel: {
     fontSize: 10,
     fontWeight: "800",

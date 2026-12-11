@@ -2,6 +2,7 @@ import React from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 import type { RootStackParamList } from "./routes";
+import ClassSelectionScreen from "../features/learning/screens/ClassSelectionScreen";
 import SubjectSelectionScreen from "../features/learning/screens/SubjectSelectionScreen";
 import ChapterPathScreen from "../features/learning/screens/ChapterPathScreen";
 import LessonPlayerScreenV2 from "../features/learning/screens/LessonPlayerScreenV2";
@@ -24,7 +25,7 @@ const Stack =
 export default function AppNavigator() {
   return (
     <Stack.Navigator
-      initialRouteName="Subjects"
+      initialRouteName="ClassSelection"
       screenOptions={{
         headerShown: false,
         animation: "slide_from_right",
@@ -33,6 +34,10 @@ export default function AppNavigator() {
         },
       }}
     >
+      <Stack.Screen
+        name="ClassSelection"
+        component={ClassSelectionScreen}
+      />
       <Stack.Screen
         name="Subjects"
         component={SubjectSelectionScreen}

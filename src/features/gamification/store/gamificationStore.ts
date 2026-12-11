@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
-const STORAGE_KEY = 'nctb_kids_local_progress_v1';
+const STORAGE_KEY = 'nctb_kids_local_progress_v2';
+let activeKey: string | null = null;
+let loadVersion = 0;
 
 export type CompletedChapterInfo = {
   starsEarned: number;
@@ -29,7 +31,7 @@ type CompleteChapterPayload = {
 };
 
 type GamificationStore = ProgressSnapshot & {
-  loadLocalProgress: () => Promise<void>;
+  loadLocalProgress: (studentId?: string) => Promise<void>;
   saveProgress: () => Promise<void>;
   replaceProgress: (progress: Partial<ProgressSnapshot>) => void;
   markVideoWatched: (chapterId: string) => void;
@@ -58,27 +60,26 @@ const calculateLevel = (stars: number) => Math.floor(stars / 100) + 1;
 export const useGamificationStore = create<GamificationStore>((set, get) => ({
   ...initialProgress,
 
-  loadLocalProgress: async () => {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-
-    if (!raw) {
-      return;
+  loadLocalProgress: async (studentId) => {
+    const version = ++loadVersion;
+    const key = studentId ? `${STORAGE_KEY}:${studentId}` : null;
+    activeKey = null;
+    set(initialProgress);
+    if (!key) return;
+    const raw = await AsyncStorage.getItem(key);
+    if (version !== loadVersion) return;
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<ProgressSnapshot>;
+        set({ ...initialProgress, ...parsed, level: calculateLevel(typeof parsed.stars === 'number' ? parsed.stars : 0) });
+      } catch { console.warn('Invalid student progress snapshot'); }
     }
-
-    try {
-      const parsed = JSON.parse(raw) as Partial<ProgressSnapshot>;
-      set({
-        ...initialProgress,
-        ...parsed,
-        level: calculateLevel(typeof parsed.stars === 'number' ? parsed.stars : 0),
-      });
-    } catch {
-      await AsyncStorage.removeItem(STORAGE_KEY);
-      set(initialProgress);
-    }
+    activeKey = key;
   },
 
   saveProgress: async () => {
+    const key = activeKey;
+    if (!key) return;
     const state = get();
 
     const snapshot: ProgressSnapshot = {
@@ -93,7 +94,7 @@ export const useGamificationStore = create<GamificationStore>((set, get) => ({
       lastSyncAt: state.lastSyncAt,
     };
 
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    await AsyncStorage.setItem(key, JSON.stringify(snapshot));
   },
 
   replaceProgress: (progress) => {
@@ -233,7 +234,8 @@ export const useGamificationStore = create<GamificationStore>((set, get) => ({
   },
 
   resetLocalProgress: async () => {
+    const key = activeKey;
     set(initialProgress);
-    await AsyncStorage.removeItem(STORAGE_KEY);
+    if (key) await AsyncStorage.removeItem(key);
   },
 }));

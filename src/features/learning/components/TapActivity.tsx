@@ -1,3 +1,5 @@
+import { bengaliNumber } from "../../../utils/bengaliNumber";
+import LearningImage from "./ui/LearningImage";
 import React, {
   useEffect,
   useMemo,
@@ -5,14 +7,18 @@ import React, {
   useState,
 } from "react";
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import {
+  speakLearningVoice,
+  stopLearningVoice,
+} from "../services/learningVoice";
+
+import { feedback } from "../../../utils/feedback";
 
 import MimiCharacter from "./MimiCharacter";
 
@@ -34,18 +40,13 @@ type Props = {
   };
   onComplete: () => void;
 };
-
 function speakText(text: string, language = "bn-BD") {
-  void Speech.stop();
-
-  Speech.speak(text, {
+  void speakLearningVoice(text, {
     language,
     rate: 0.74,
     pitch: 1.04,
-    volume: 1,
   });
 }
-
 export default function TapActivity({
   activity,
   onComplete,
@@ -54,8 +55,13 @@ export default function TapActivity({
   const isSmallPhone = width < 360;
   const isTablet = width >= 600;
 
+
   const data = activity.payload;
   const completedRef = useRef(false);
+
+  const completionTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const onCompleteRef = useRef(onComplete);
 
   useEffect(() => {
@@ -65,10 +71,12 @@ export default function TapActivity({
   const [done, setDone] = useState<string[]>([]);
   const [activeItem, setActiveItem] =
     useState<TapItem | null>(null);
+
   const [completed, setCompleted] =
     useState(false);
 
   const totalItems = data.items.length;
+
   const progress = useMemo(() => {
     if (totalItems === 0) {
       return 100;
@@ -95,12 +103,21 @@ export default function TapActivity({
 
     return () => {
       clearTimeout(timer);
-      void Speech.stop();
+
+      if (completionTimerRef.current !== null) {
+        clearTimeout(completionTimerRef.current);
+        completionTimerRef.current = null;
+      }
+
+      void stopLearningVoice();
     };
-  }, [data.prompt, totalItems]);
+  }, [data.prompt, data.locale, totalItems]);
 
   const tapItem = (item: TapItem) => {
+    feedback.tap();
+
     setActiveItem(item);
+
     speakText(
       item.description || item.label,
       data.locale,
@@ -120,9 +137,14 @@ export default function TapActivity({
       completedRef.current = true;
       setCompleted(true);
 
-      setTimeout(() => {
+      feedback.success();
+
+      completionTimerRef.current = setTimeout(() => {
+        completionTimerRef.current = null;
+
         speakText(
           "দারুণ! তুমি সবগুলো জিনিস চিনতে পেরেছো।",
+          "bn-BD",
         );
       }, 450);
 
@@ -130,11 +152,7 @@ export default function TapActivity({
     }
   };
 
-  const characterSize = isTablet
-    ? 205
-    : isSmallPhone
-      ? 128
-      : 155;
+  const characterSize = isTablet ? 112 : width < 360 ? 84 : 92;
 
   return (
     <View style={styles.container}>
@@ -162,7 +180,7 @@ export default function TapActivity({
 
         <View style={styles.counterBadge}>
           <Text style={styles.counterText}>
-            {done.length}/{totalItems}
+            {bengaliNumber(done.length)}/{bengaliNumber(totalItems)}
           </Text>
         </View>
       </View>
@@ -189,24 +207,10 @@ export default function TapActivity({
             }
             size={characterSize}
           />
-
-          <View style={styles.guideBadge}>
-            <Text style={styles.guideDot}>
-              ●
-            </Text>
-            <Text style={styles.guideBadgeText}>
-              মিমি গাইড
-            </Text>
-          </View>
         </View>
 
         <View style={styles.promptCard}>
           <View style={styles.promptTop}>
-            <View style={styles.promptIcon}>
-              <Text style={styles.promptIconText}>
-                🎯
-              </Text>
-            </View>
 
             <View style={styles.promptCopy}>
               <Text style={styles.promptLabel}>
@@ -254,7 +258,7 @@ export default function TapActivity({
 
         <View style={styles.xpBadge}>
           <Text style={styles.xpText}>
-            +{totalItems * 5} XP
+            +{bengaliNumber(totalItems * 5)} অভিজ্ঞতা পয়েন্ট
           </Text>
         </View>
       </View>
@@ -288,7 +292,7 @@ export default function TapActivity({
                 ]}
               >
                 {item.imageUrl ? (
-                  <Image
+                  <LearningImage
                     source={{ uri: item.imageUrl }}
                     style={styles.itemImage}
                     resizeMode="contain"
@@ -376,7 +380,7 @@ export default function TapActivity({
 
           <View style={styles.infoCopy}>
             <Text style={styles.infoLabel}>
-              HINT
+              ইঙ্গিত
             </Text>
             <Text style={styles.infoText}>
               একটি কার্ডে চাপ দিলে মিমি সেটি
@@ -455,17 +459,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: "#7653BD",
   },
-  guideCard: {
-    position: "relative",
-    width: "100%",
-    alignItems: "center",
-    overflow: "hidden",
-    marginTop: 13,
-    paddingTop: 7,
-    paddingBottom: 16,
-    borderRadius: 29,
-    backgroundColor: "#E5DBFA",
-  },
+  guideCard: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, padding: 8, borderRadius: 24, backgroundColor: "#E5DBFA", overflow: "hidden" },
   guideOrbOne: {
     position: "absolute",
     top: -40,
@@ -510,15 +504,11 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     color: "#FFFFFF",
   },
-  promptCard: {
-    width: "92%",
-    marginTop: 11,
-    padding: 14,
+  promptCard: { flex: 1, minWidth: 0, padding: 14,
     borderWidth: 1,
     borderColor: "#E2DCE6",
     borderRadius: 22,
-    backgroundColor: "#FFFFFF",
-  },
+    backgroundColor: "#FFFFFF", },
   promptTop: {
     flexDirection: "row",
     alignItems: "center",

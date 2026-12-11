@@ -1,5 +1,9 @@
+const PAIR_COLORS = ["#287A47", "#7653BD", "#A85B16", "#247B98", "#A34275"];
+const pairColor = (index: number) => PAIR_COLORS[index % PAIR_COLORS.length];
+import LearningImage from "./ui/LearningImage";
+import { ActivityHeader } from "./ui";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { UniversalMatchingActivity as UniversalMatching } from "../data/curriculum";
 import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
@@ -20,23 +24,25 @@ function SideContent({
   text,
   imageUrl,
   emoji,
+  bengaliNumbers,
 }: {
   text?: string;
   imageUrl?: string;
   emoji?: string;
+  bengaliNumbers: boolean;
 }) {
   return (
     <View style={styles.sideContent}>
-      {imageUrl ? <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="contain" /> : null}
+      {imageUrl ? <LearningImage source={{ uri: imageUrl }} style={styles.image} resizeMode="contain" /> : null}
       {!imageUrl && emoji ? <Text style={styles.emoji}>{emoji}</Text> : null}
       {text ? (
         <Text
-          style={styles.sideText}
+          style={[styles.sideText, text && /^[০-৯0-9]+$/.test(text.trim()) && styles.numberText]}
           numberOfLines={4}
           adjustsFontSizeToFit
           minimumFontScale={0.78}
         >
-          {text}
+          {bengaliNumbers && /^[০-৯0-9]+$/.test(text.trim()) ? text.replace(/[0-9]/g, digit => "০১২৩৪৫৬৭৮৯"[Number(digit)]) : text}
         </Text>
       ) : null}
     </View>
@@ -59,7 +65,20 @@ export default function UniversalMatchingActivity({
   const [wrong, setWrong] = useState(false);
   const [localAttempts, setLocalAttempts] = useState(attempts);
   const [continueUnlocked, setContinueUnlocked] = useState(false);
+  const bengaliNumbers = activity.locale?.toLowerCase().startsWith("bn") ?? /[\u0980-\u09FF]/.test(activity.prompt);
   const limit = clampMaxAttempts(maxAttempts ?? activity.maxAttempts);
+  const patternParts = activity.pairs.map(pair => {
+    if (pair.leftImageUrl || !pair.leftText || !pair.rightText) return null;
+    const parts = pair.leftText.split(/->|→/).map(part => part.trim());
+    const answer = [pair.rightText, pair.rightEmoji].filter(Boolean).join(" ").trim();
+    const middle = parts[1] ?? "";
+    return parts.length === 3 && parts[0] && parts[0] === parts[2] &&
+      (middle === pair.rightText.trim() || middle === answer) ? parts : null;
+  });
+  const patternMode = patternParts.length > 0 && patternParts.every(Boolean);
+  const prompt = patternMode && activity.prompt.trim() === "Match the items with their correct shapes."
+    ? "প্যাটার্ন দেখে বলো, এরপর কী আসবে?"
+    : activity.prompt;
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
@@ -79,8 +98,8 @@ export default function UniversalMatchingActivity({
     completedRef.current = false;
 
     const timer = setTimeout(() => {
-      if (activity.prompt.trim()) {
-        void speakLearningVoice(activity.prompt, { language: activity.locale });
+      if (prompt.trim()) {
+        void speakLearningVoice(prompt, { language: patternMode && prompt !== activity.prompt ? "bn-BD" : activity.locale });
       }
     }, 300);
 
@@ -93,7 +112,7 @@ export default function UniversalMatchingActivity({
       clearTimeout(timer);
       void stopLearningVoice();
     };
-  }, [activity.id, activity.locale, activity.pairs.length, activity.prompt]);
+  }, [activity.id, activity.locale, activity.pairs.length, activity.prompt, prompt, patternMode]);
 
   const rightChoices = useMemo(
     () => activity.pairs.map((pair, pairIndex) => ({ pairIndex, pair })).reverse(),
@@ -161,25 +180,15 @@ export default function UniversalMatchingActivity({
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <View style={styles.headerIcon}><Text style={styles.headerIconText}>🔗</Text></View>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>মিল খুঁজি</Text>
-          <Text style={styles.title}>সঠিক জোড়াটি খুঁজে বের করো</Text>
-        </View>
-        <View style={styles.attemptBadge}>
-          <Text style={styles.attemptLabel}>চেষ্টা</Text>
-          <Text style={styles.attemptValue}>{Math.min(localAttempts + 1, limit)}/{limit}</Text>
-        </View>
-      </View>
+      <ActivityHeader icon="🔗" title="সঠিক জোড়াটি খুঁজে বের করো" attempts={localAttempts} maxAttempts={limit} />
 
       <View style={styles.missionCard}>
         <Text style={styles.missionIcon}>🎯</Text>
-        <Text style={styles.prompt}>{activity.prompt || "এক পাশ থেকে একটি কার্ড, তারপর অন্য পাশ থেকে তার জোড়াটি বেছে নাও।"}</Text>
+        <Text style={styles.prompt}>{prompt || "এক পাশ থেকে একটি কার্ড, তারপর অন্য পাশ থেকে তার জোড়াটি বেছে নাও।"}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="নির্দেশনা শুনি"
-          onPress={() => void speakLearningVoice(activity.prompt, { language: activity.locale })}
+          onPress={() => void speakLearningVoice(prompt, { language: patternMode && prompt !== activity.prompt ? "bn-BD" : activity.locale })}
           style={styles.listenButton}
         >
           <Text style={styles.listenText}>🔊</Text>
@@ -188,7 +197,7 @@ export default function UniversalMatchingActivity({
 
       <View style={styles.progressRow}>
         <Text style={styles.progressLabel}>মিলেছে</Text>
-        <Text style={styles.progressValue}>{matched.length}/{activity.pairs.length}</Text>
+        <Text style={styles.progressValue}>{`${matched.length}/${activity.pairs.length}`}</Text>
       </View>
       <View style={styles.progressTrack}>
         <View
@@ -223,28 +232,34 @@ export default function UniversalMatchingActivity({
               <Pressable
                 disabled={leftDone || completedRef.current}
                 onPress={() => chooseLeft(rowIndex)}
-                style={[styles.card, leftActive && styles.cardActive, leftDone && styles.cardDone]}
+                style={[styles.card, leftActive && styles.cardActive, leftDone && { ...styles.cardDone, borderColor: pairColor(rowIndex) }]}
               >
-                <SideContent text={leftPair.leftText} imageUrl={leftPair.leftImageUrl} />
-                {leftDone ? <Text style={styles.done}>✓</Text> : null}
+                {patternMode ? (
+                  <View style={styles.patternContent}>
+                    <Text style={styles.patternText}>{patternParts[rowIndex]?.join(" → ")}</Text>
+                    <Text style={styles.patternQuestion}>?</Text>
+                  </View>
+                ) : (
+                  <SideContent bengaliNumbers={bengaliNumbers} text={leftPair.leftText} imageUrl={leftPair.leftImageUrl} />
+                )}
+                {leftDone ? <Text style={[styles.done, { backgroundColor: pairColor(rowIndex) }]}>✓ {rowIndex + 1}</Text> : null}
               </Pressable>
 
-              <View style={[styles.connector, leftDone && styles.connectorDone]}>
-                <Text style={styles.connectorText}>{leftDone ? "✓" : "↔"}</Text>
-              </View>
+              <View style={styles.connector} accessibilityElementsHidden importantForAccessibility="no" />
 
               {rightChoice ? (
                 <Pressable
                   disabled={rightDone || completedRef.current}
                   onPress={() => chooseRight(rowIndex)}
-                  style={[styles.card, rightActive && styles.cardActive, rightDone && styles.cardDone]}
+                  style={[styles.card, rightActive && styles.cardActive, rightDone && rightChoice && { ...styles.cardDone, borderColor: pairColor(rightChoice.pairIndex) }]}
                 >
                   <SideContent
+                    bengaliNumbers={bengaliNumbers}
                     text={rightChoice.pair.rightText}
                     imageUrl={rightChoice.pair.rightImageUrl}
                     emoji={rightChoice.pair.rightEmoji}
                   />
-                  {rightDone ? <Text style={styles.done}>✓</Text> : null}
+                  {rightDone ? <Text style={[styles.done, { backgroundColor: pairColor(rightChoice.pairIndex) }]}>✓ {rightChoice.pairIndex + 1}</Text> : null}
                 </Pressable>
               ) : null}
             </View>
@@ -279,26 +294,30 @@ const styles = StyleSheet.create({
   listenText: { fontSize: 18 },
   progressRow: { marginTop: 14, flexDirection: "row", justifyContent: "space-between" },
   progressLabel: { fontSize: 11, fontWeight: "900", color: "#756C79" },
-  progressValue: { fontSize: 11, fontWeight: "900", color: "#7653BD" },
+  progressValue: { fontSize: 16, fontVariant: ["tabular-nums"], fontWeight: "900", color: "#7653BD" },
   progressTrack: { height: 8, marginTop: 6, borderRadius: 4, overflow: "hidden", backgroundColor: "#E8E1EA" },
   progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#7653BD" },
   unlockedBanner: { marginTop: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 15, backgroundColor: "#EAF5FF" },
   unlockedText: { fontSize: 11, lineHeight: 17, fontWeight: "800", textAlign: "center", color: "#287DA4" },
   columnLabels: { marginTop: 16, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6 },
   columnLabel: { width: "42%", fontSize: 10, fontWeight: "900", textAlign: "center", color: "#7D7480" },
-  rows: { marginTop: 7, gap: 10 },
+  rows: { marginTop: 7, gap: 8 },
   matchRow: { flexDirection: "row", alignItems: "stretch", gap: 7 },
-  card: { flex: 1, minHeight: 104, paddingHorizontal: 8, paddingVertical: 10, borderWidth: 2, borderColor: "#E0D8E6", borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
+  card: { flex: 1, minHeight: 92, paddingHorizontal: 6, paddingVertical: 9, borderWidth: 2, borderColor: "#E0D8E6", borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" },
   cardActive: { borderColor: "#7653BD", backgroundColor: "#F1EBFF" },
-  cardDone: { borderColor: "#79C989", backgroundColor: "#EBF9EE" },
+  cardDone: { backgroundColor: "#F7F5FA", paddingTop: 29 },
+  patternContent: { width: "100%", alignItems: "center", gap: 4 },
+  patternText: { fontSize: 16, lineHeight: 24, textAlign: "center", fontWeight: "700", color: "#352F39" },
+  patternQuestion: { fontSize: 22, fontWeight: "900", color: "#7653BD" },
   sideContent: { width: "100%", alignItems: "center", justifyContent: "center", gap: 5 },
-  image: { width: 58, height: 52 },
-  emoji: { fontSize: 29 },
-  sideText: { width: "100%", fontSize: 14, lineHeight: 19, fontWeight: "900", textAlign: "center", color: "#352F39" },
-  connector: { width: 34, height: 34, alignSelf: "center", borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#E9F5FF" },
+  image: { width: "100%", height: 84 },
+  emoji: { fontSize: 36, textAlign: "center" },
+  numberText: { fontSize: 34, lineHeight: 44, color: "#5B3D9C" },
+  sideText: { width: "100%", fontSize: 17, lineHeight: 25, fontWeight: "800", textAlign: "center", color: "#352F39" },
+  connector: { width: 10, alignSelf: "center" },
   connectorDone: { backgroundColor: "#DFF4E4" },
   connectorText: { fontSize: 16, fontWeight: "900", color: "#4C8BA5" },
-  done: { position: "absolute", top: 6, right: 8, fontSize: 15, fontWeight: "900", color: "#3F8B39" },
+  done: { position: "absolute", top: 5, right: 6, fontSize: 12, fontWeight: "900", color: "#FFFFFF", borderRadius: 9, paddingHorizontal: 6, paddingVertical: 2 },
   feedback: { marginTop: 14, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 17 },
   feedbackCorrect: { backgroundColor: "#E4F7E7" },
   feedbackWrong: { backgroundColor: "#FFF0E7" },

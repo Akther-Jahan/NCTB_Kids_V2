@@ -86,18 +86,18 @@ const TEXT = {
     classWord: "শ্রেণি",
     listen: "আবার শুনি",
     continue: "শুরু করি",
-    parentRecover: "মা-বাবার Account দিয়ে ফিরিয়ে আনুন",
+    parentRecover: "মা-বাবার অ্যাকাউন্ট দিয়ে ফিরিয়ে আনুন",
     parentRecoverHint:
-      "Linked child হলে সবচেয়ে সহজ উপায়",
+      "মা-বাবার সঙ্গে যুক্ত থাকলে সবচেয়ে সহজ উপায়",
     backupRecover:
-      "Student ID + Recovery Code ব্যবহার করুন",
+      "শিক্ষার্থী আইডি ও পুনরুদ্ধার কোড ব্যবহার করুন",
     selected: (label: string) =>
       `দারুণ! তুমি ${label} শ্রেণি বেছে নিয়েছো। এবার শুরু করি বাটনে চাপ দাও।`,
     success:
-      "চমৎকার! তোমার profile তৈরি হচ্ছে।",
-    errorTitle: "Profile তৈরি হয়নি",
+      "চমৎকার! তোমার পরিচিতি তৈরি হচ্ছে।",
+    errorTitle: "পরিচিতি তৈরি হয়নি",
     errorMessage:
-      "Internet connection ও Supabase configuration পরীক্ষা করে আবার চেষ্টা করো।",
+      "ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো। প্রয়োজন হলে বড়দের সাহায্য নাও।",
   },
   en: {
     eyebrow: "NCTB KIDS",

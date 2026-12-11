@@ -18,7 +18,7 @@ export function AppHeader({ title = "NCTB KidsApp", onParentPress }: Props) {
       <TouchableOpacity
         style={styles.lock}
         onPress={onParentPress}
-        accessibilityLabel="Parent area"
+        accessibilityLabel="বড়দের জন্য"
       >
         <Text style={styles.lockText}>🔒</Text>
       </TouchableOpacity>

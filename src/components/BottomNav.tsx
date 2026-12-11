@@ -6,7 +6,7 @@ import { feedback } from "../utils/feedback";
 
 type RouteName = "Subjects" | "Progress" | "Donation" | "Settings";
 
-type ActiveRouteName = RouteName | "Leaderboard";
+type ActiveRouteName = RouteName | "Leaderboard" | "ClassSelection";
 
 type Props = {
   navigation: any;
@@ -31,7 +31,8 @@ export function BottomNav({ navigation, active }: Props) {
   return (
     <View style={styles.bar} accessibilityRole="tablist">
       {items.map((item) => {
-        const selected = item.route === active;
+        const selected = item.route === active ||
+          (item.route === "Subjects" && active === "ClassSelection");
 
         return (
           <Pressable
@@ -43,7 +44,11 @@ export function BottomNav({ navigation, active }: Props) {
             onPress={() => {
               if (selected) return; // do not stack the same screen again
               feedback.tap();
-              navigation.navigate(item.route);
+              if (item.route === "Subjects") {
+                navigation.popTo("ClassSelection");
+              } else {
+                navigation.navigate(item.route);
+              }
             }}
             style={({ pressed }) => [styles.item, pressed && styles.pressed]}
           >

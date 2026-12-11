@@ -1,3 +1,4 @@
+import { ActivityHeader } from "./ui";
 import React, {
   useEffect,
   useRef,
@@ -12,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Speech from "expo-speech";
+import { speakLearningVoice, stopLearningVoice } from "../services/learningVoice";
 
 import MimiCharacter from "./MimiCharacter";
 import {
@@ -44,9 +45,7 @@ type Props = {
 };
 
 function speakText(text: string, language = "bn-BD") {
-  void Speech.stop();
-
-  Speech.speak(text, {
+  void speakLearningVoice(text, {
     language,
     rate: 0.74,
     pitch: 1.05,
@@ -134,7 +133,7 @@ export default function PictureChoiceActivity({
     return () => {
       clearTimeout(timer);
       entranceAnimation.stop();
-      void Speech.stop();
+      void stopLearningVoice();
     };
   }, [
     data.options.length,
@@ -157,11 +156,7 @@ export default function PictureChoiceActivity({
     outputRange: [-10, 0, 10],
   });
 
-  const characterSize = isTablet
-    ? 210
-    : isSmallPhone
-      ? 128
-      : 155;
+  const characterSize = isTablet ? 112 : width < 360 ? 84 : 92;
 
   const runWrongAnimation = () => {
     shake.setValue(0);
@@ -265,54 +260,7 @@ export default function PictureChoiceActivity({
         },
       ]}
     >
-      <View style={styles.header}>
-        <View style={styles.headerIcon}>
-          <Text style={styles.headerEmoji}>
-            🔍
-          </Text>
-        </View>
-
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>
-            ছবি খুঁজি
-          </Text>
-
-          <Text
-            style={[
-              styles.title,
-              isTablet && styles.titleTablet,
-            ]}
-          >
-            {activity.title ??
-              "সঠিক ছবি খুঁজে নাও"}
-          </Text>
-        </View>
-
-        <View style={styles.tryBadge}>
-          <Text style={styles.tryLabel}>
-            TRY
-          </Text>
-
-          <Text style={styles.tryValue}>
-            {Math.min(localAttempts + 1, limit)}/{limit}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            {
-              width: completed
-                ? "100%"
-                : selected === null
-                  ? "20%"
-                  : "60%",
-            },
-          ]}
-        />
-      </View>
+      <ActivityHeader icon="🔍" title={activity.title ?? "সঠিক ছবি খুঁজে নাও"} attempts={localAttempts} maxAttempts={limit} />
 
       {continueUnlocked && !completed ? (
         <View style={styles.unlockedBanner}>
@@ -335,16 +283,6 @@ export default function PictureChoiceActivity({
           size={characterSize}
         />
 
-        <View style={styles.guideBadge}>
-          <Text style={styles.guideDot}>
-            ●
-          </Text>
-
-          <Text style={styles.guideText}>
-            মিমি গাইড
-          </Text>
-        </View>
-
         <Animated.View
           style={[
             styles.questionCard,
@@ -359,19 +297,12 @@ export default function PictureChoiceActivity({
           ]}
         >
           <View style={styles.questionTop}>
-            <View style={styles.questionIcon}>
-              <Text
-                style={styles.questionEmoji}
-              >
-                🎯
-              </Text>
-            </View>
 
             <View style={styles.questionCopy}>
               <Text
                 style={styles.questionLabel}
               >
-                সঠিক ছবি খুঁজে নাও
+                প্রশ্ন
               </Text>
 
               <Text
@@ -703,17 +634,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#7653BD",
   },
 
-  stage: {
-    position: "relative",
-    width: "100%",
-    alignItems: "center",
-    overflow: "hidden",
-    marginTop: 13,
-    paddingTop: 7,
-    paddingBottom: 16,
-    borderRadius: 29,
-    backgroundColor: "#E5DBFA",
-  },
+  stage: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, padding: 8, borderRadius: 24, backgroundColor: "#E5DBFA", overflow: "hidden" },
 
   orbOne: {
     position: "absolute",
@@ -755,20 +676,16 @@ const styles = StyleSheet.create({
   },
 
   guideText: {
-    fontSize: 8,
+    fontSize: 13,
     fontWeight: "900",
     color: "#FFFFFF",
   },
 
-  questionCard: {
-    width: "92%",
-    marginTop: 11,
-    padding: 15,
+  questionCard: { flex: 1, minWidth: 0, padding: 15,
     borderWidth: 2,
     borderColor: "#E2DCE6",
     borderRadius: 24,
-    backgroundColor: "#FFFFFF",
-  },
+    backgroundColor: "#FFFFFF", },
 
   questionCardCompleted: {
     borderColor: "#63BD78",
@@ -799,7 +716,7 @@ const styles = StyleSheet.create({
   },
 
   questionLabel: {
-    fontSize: 8,
+    fontSize: 13,
     letterSpacing: 1,
     fontWeight: "900",
     color: "#7653BD",
@@ -807,7 +724,7 @@ const styles = StyleSheet.create({
 
   questionHelper: {
     marginTop: 2,
-    fontSize: 9,
+    fontSize: 13,
     fontWeight: "800",
     color: "#978D9C",
   },
@@ -912,14 +829,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
 
-  emojiCircle: {
-    width: 75,
-    height: 75,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 24,
-    backgroundColor: "#FFF0C5",
-  },
+  emojiCircle: { width: "100%", minHeight: 104, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: "#FFF0C5", padding: 4 },
 
   emojiCircleWrong: {
     backgroundColor: "#F5D0D0",
@@ -929,11 +839,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#D1EFD8",
   },
 
-  optionEmoji: {
-    fontSize: 43,
-  },
+  optionEmoji: { fontSize: 48, includeFontPadding: true, textAlign: "center" },
 
-  optionImage: { width: 68, height: 68 },
+  optionImage: { width: "100%", height: 96 },
 
   optionEmojiTablet: {
     fontSize: 54,
