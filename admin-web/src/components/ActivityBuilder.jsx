@@ -4,7 +4,7 @@ import { activityIssues } from "../services/contentValidation.js";
 import FileUpload from "./FileUpload.jsx";
 import ActivityPreview from "./ActivityPreview.jsx";
 
-const TYPES = [
+export const TYPES = [
   ["story_snippet", "Story / Guided Lesson"],
   ["letter", "Letter / Symbol"],
   ["snippet", "Reading / Explanation"],
@@ -87,7 +87,7 @@ function normalizeCsv(value) {
     .filter(Boolean);
 }
 
-function template(type, subjectId = "bangla") {
+export function template(type, subjectId = "bangla") {
   const base = {
     schema_version: 1,
     content_engine: "universal_v1",
@@ -702,7 +702,7 @@ function PuzzleFields({ payload, onChange }) {
   );
 }
 
-function PayloadFields({ type, payload, onChange, onOpenQuiz, subjectId }) {
+export function PayloadFields({ type, payload, onChange, onOpenQuiz, subjectId }) {
   const set = (key, value) => onChange({ ...payload, [key]: value });
 
   if (type === "story_snippet") {

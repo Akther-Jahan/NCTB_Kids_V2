@@ -26,14 +26,14 @@ function throwSupabaseError(
   }
 }
 
-async function submitQuizAnswer(
+export async function submitQuizAnswer(
   studentId: string,
   questionId: string,
   selectedOptionId: string,
   attemptId: string | null,
   legacyOrdinal: number | null,
 ) {
-  const { error } = await supabase.rpc(
+  const { data, error } = await supabase.rpc(
     "submit_quiz_answer_once",
     {
       p_student_id: studentId,
@@ -45,6 +45,9 @@ async function submitQuizAnswer(
   );
 
   throwSupabaseError(error);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row.is_correct !== "boolean") throw new Error("Quiz verification returned no result");
+  return row.is_correct as boolean;
 }
 
 async function syncQuizAttempts(

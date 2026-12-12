@@ -62,6 +62,12 @@ export function adaptSupabaseChapter(
     adaptActivity(chapter, activity),
   );
 
+  const renderedIds = new Set(activities.map((item) => item.id));
+  activities.push(...adaptQuizQuestions(
+    chapter.quiz_questions.filter((q) => !renderedIds.has(q.id)),
+    undefined, undefined, chapter.subject_id, defaultLocaleForSubject(chapter.subject_id),
+  ));
+
   return {
     id: chapter.id,
     title: localizedText(
@@ -618,13 +624,13 @@ function adaptPuzzle(
 
 function adaptQuizQuestions(
   questions: SupabaseQuizQuestion[],
-  activityId: string,
+  activityId: string | undefined,
   maxAttempts: number | undefined,
   subjectId: string,
   locale: string,
 ): Activity[] {
   const linkedQuestions = questions.filter(
-    (question) => question.activity_id === activityId,
+    (question) => activityId === undefined || question.activity_id === activityId,
   );
 
   return [...linkedQuestions]
@@ -633,11 +639,7 @@ function adaptQuizQuestions(
       const options = [...question.quiz_options].sort(
         (a, b) => a.option_order - b.option_order,
       );
-      const correctAnswer = options.findIndex(
-        (option) => option.is_correct,
-      );
-
-      if (correctAnswer < 0 || options.length < 2) {
+      if (options.length < 2) {
         return [];
       }
 
@@ -650,7 +652,7 @@ function adaptQuizQuestions(
         ),
       );
 
-      if (optionLabels.some((option) => !option)) {
+      if (optionLabels.some((label, index) => !label && !options[index].image_url)) {
         return [];
       }
 
@@ -666,7 +668,10 @@ function adaptQuizQuestions(
           ),
           locale,
           options: optionLabels,
-          answer: correctAnswer,
+          answer: -1,
+          remoteOptionIds: options.map((option) => option.id),
+          optionImageUrls: options.map((option) => option.image_url || undefined),
+          questionImageUrl: question.image_url || undefined,
           hint: localizedText(
             subjectId,
             question.explanation_bn,

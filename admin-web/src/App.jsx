@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import Dashboard from "./components/Dashboard.jsx";
+import CmsWorkspace from "./components/CmsWorkspace.jsx";
 import LoginPage from "./components/LoginPage.jsx";
 import { adminService } from "./services/adminService.js";
 
@@ -23,5 +23,5 @@ export default function App() {
     return <LoginPage onLogin={setAdmin} />;
   }
 
-  return <Dashboard admin={admin} onLogout={() => setAdmin(null)} />;
+  return <CmsWorkspace admin={admin} onLogout={() => setAdmin(null)} />;
 }

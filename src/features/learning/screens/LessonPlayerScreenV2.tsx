@@ -51,6 +51,7 @@ import {
   speakQuizSummary,
   stopLearningVoice,
 } from "../services/learningVoice";
+import { submitQuizAnswer } from "../services/progressService";
 import { progressQueue } from "../storage/progressQueue";
 import { flushPendingProgress } from "../services/syncService";
 import {
@@ -818,11 +819,13 @@ export default function LessonPlayerScreenV2({
               onQuestionSelect={(index) =>
                 selectQuestionOption(chapterId, activity.id, index)
               }
-              onQuestionSubmit={(index, correct) => {
+              studentId={student?.id}
+              onQuestionSubmit={(index, correct, attemptId) => {
                 const submitted = submitQuestionAnswer({
                   chapterId,
                   activityId: activity.id,
                   selectedOption: index,
+                  attemptId,
                   correct,
                   maxAttempts: currentMaxAttempts,
                 });
@@ -900,6 +903,7 @@ function ActivityRenderer({
   onComplete,
   onActivityAttempt,
   onQuestionSelect,
+  studentId,
   onQuestionSubmit,
   onQuestionReward,
 }: {
@@ -911,9 +915,11 @@ function ActivityRenderer({
   onComplete: () => void;
   onActivityAttempt: (correct: boolean) => ActivityAttemptResult;
   onQuestionSelect: (index: number) => void;
+  studentId?: string;
   onQuestionSubmit: (
     index: number,
     correct: boolean,
+    attemptId?: string,
   ) => SubmitQuestionAnswerResult;
   onQuestionReward: () => void;
 }) {
@@ -1143,6 +1149,15 @@ function ActivityRenderer({
       return (
         <QuizBattleActivity
           prompt={activity.question}
+          questionImageUrl={activity.questionImageUrl}
+          optionImageUrls={activity.optionImageUrls}
+          verifyAnswer={activity.remoteOptionIds ? async (index, attemptId) => {
+            const optionId = activity.remoteOptionIds?.[index];
+            if (!studentId || studentId.startsWith("local-") || !isSupabaseConfigured || !optionId || useStudentStore.getState().student?.id !== studentId) throw new Error("Student session unavailable");
+            const correct = await submitQuizAnswer(studentId, activity.id, optionId, attemptId, null);
+            if (useStudentStore.getState().student?.id !== studentId) throw new Error("Student changed");
+            return correct;
+          } : undefined}
           options={activity.options}
           answer={activity.answer}
           hint={activity.hint}

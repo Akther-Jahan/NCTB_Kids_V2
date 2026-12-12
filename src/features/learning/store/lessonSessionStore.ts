@@ -28,6 +28,7 @@ export type SubmitQuestionAnswerInput = {
   chapterId: string;
   activityId: string;
   selectedOption: number;
+  attemptId?: string;
   correct: boolean;
   maxAttempts?: number;
 };
@@ -86,7 +87,7 @@ type LessonSessionStore = {
 };
 
 // Non-secret idempotency key; generated once when an answer is recorded.
-function createAttemptId() {
+export function createAttemptId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
@@ -409,6 +410,7 @@ export const useLessonSessionStore =
       chapterId,
       activityId,
       selectedOption,
+      attemptId,
       correct,
       maxAttempts,
     }) => {
@@ -453,7 +455,7 @@ export const useLessonSessionStore =
         ],
         selectedOptionAttemptIds: [
           ...(previous.selectedOptionAttemptIds ?? previous.selectedOptionHistory.map(() => null)),
-          createAttemptId(),
+          attemptId ?? createAttemptId(),
         ],
         updatedAt: timestamp,
       };

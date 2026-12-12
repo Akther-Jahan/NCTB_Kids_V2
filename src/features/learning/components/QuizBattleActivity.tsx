@@ -6,6 +6,7 @@ import React, {
 } from "react";
 import {
   Animated,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import {
   View,
 } from "react-native";
 
+import { createAttemptId } from "../store/lessonSessionStore";
 import type { QuestionResult } from "../types/questionResults";
 import {
   speakLearningVoice,
@@ -35,6 +37,9 @@ type Props = {
   prompt: string;
   options: string[];
   answer: number;
+  verifyAnswer?: (index: number, attemptId: string) => Promise<boolean>;
+  optionImageUrls?: (string | undefined)[];
+  questionImageUrl?: string;
   hint: string;
   locale?: string;
   attempts?: number;
@@ -44,6 +49,7 @@ type Props = {
   onSubmitAnswer?: (
     index: number,
     correct: boolean,
+    attemptId?: string,
   ) => SubmitResult;
   onAttempt?: (correct: boolean) => void;
   onContinueUnlocked?: () => void;
@@ -65,6 +71,9 @@ export default function QuizBattleActivity({
   prompt,
   options,
   answer,
+  verifyAnswer,
+  optionImageUrls,
+  questionImageUrl,
   attempts = 0,
   hint,
   locale,
@@ -104,6 +113,13 @@ export default function QuizBattleActivity({
     useState<number[]>([]);
   const [rewardVisible, setRewardVisible] =
     useState(false);
+
+  const pending = useRef<{ index: number; id: string } | null>(null);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  const [checking, setChecking] = useState(false);
+  const [verificationError, setVerificationError] = useState(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const correct = localStatus === "correct";
   const canGoNext =
@@ -216,7 +232,7 @@ export default function QuizBattleActivity({
   };
 
   const choose = (index: number) => {
-    if (correct) {
+    if (correct || busy.current || pending.current) {
       return;
     }
 
@@ -225,12 +241,32 @@ export default function QuizBattleActivity({
     void speakLearningVoice(options[index], { language: locale });
   };
 
-  const submit = () => {
-    if (selected === null || correct) {
+  const submit = async () => {
+    if (selected === null || correct || busy.current) {
       return;
     }
 
-    const isCorrect = selected === answer;
+    let isCorrect = selected === answer;
+    let attemptId: string | undefined;
+    if (verifyAnswer) {
+      const attempt = pending.current ?? { index: selected, id: createAttemptId() };
+      pending.current = attempt;
+      attemptId = attempt.id;
+      busy.current = true;
+      setChecking(true);
+      setVerificationError(false);
+      try {
+        isCorrect = await verifyAnswer(attempt.index, attempt.id);
+      } catch {
+        if (mounted.current) setVerificationError(true);
+        return;
+      } finally {
+        busy.current = false;
+        if (mounted.current) setChecking(false);
+      }
+      if (!mounted.current) return;
+      pending.current = null;
+    }
     let nextAttempts = localAttempts + 1;
     let nextStatus: QuestionResult["status"] =
       isCorrect
@@ -246,6 +282,7 @@ export default function QuizBattleActivity({
       const submitResult = onSubmitAnswer(
         selected,
         isCorrect,
+        attemptId,
       );
 
       nextAttempts =
@@ -393,6 +430,7 @@ export default function QuizBattleActivity({
           >
             {prompt}
           </Text>
+          {questionImageUrl ? <Image source={{ uri: questionImageUrl }} style={{ width: "100%", height: 150 }} resizeMode="contain" /> : null}
         </Animated.View>
       </View>
 
@@ -400,7 +438,7 @@ export default function QuizBattleActivity({
         {options.map((option, index) => {
           const isSelected = selected === index;
           const isCorrectOption =
-            correct && index === answer;
+            correct && index === (verifyAnswer ? selected : answer);
           const wasWrong =
             wrongOptions.includes(index);
 
@@ -408,8 +446,8 @@ export default function QuizBattleActivity({
             <Pressable
               key={`${option}-${index}`}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected, disabled: correct }}
-              disabled={correct}
+              accessibilityState={{ selected: isSelected, disabled: correct || checking || verificationError }}
+              disabled={correct || checking || verificationError}
               onPress={() => choose(index)}
               style={({ pressed }) => [
                 styles.option,
@@ -460,6 +498,7 @@ export default function QuizBattleActivity({
                 {option}
               </Text>
 
+              {optionImageUrls?.[index] ? <Image source={{ uri: optionImageUrls[index] }} style={{ width: 72, height: 72 }} resizeMode="contain" /> : null}
               <Text style={styles.optionVoice}>
                 🔊
               </Text>
@@ -470,14 +509,15 @@ export default function QuizBattleActivity({
 
       {!correct ? (
         <ActivityButton
-          title="জমা দাও"
+          title={checking ? "যাচাই হচ্ছে..." : verificationError ? "আবার যাচাই করো" : "জমা দাও"}
           variant="success"
-          disabled={selected === null}
+          disabled={selected === null || checking}
           onPress={submit}
           style={styles.fullSubmitButton}
         />
       ) : null}
 
+      {verificationError ? <Text accessibilityRole="alert">উত্তর যাচাই করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করো।</Text> : null}
       <ActivityHint
         message={helperText}
         title={

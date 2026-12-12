@@ -227,6 +227,9 @@ export type ChoiceActivity = {
 export type QuizActivity = {
   id: string;
   type: "quiz";
+  remoteOptionIds?: string[];
+  optionImageUrls?: (string | undefined)[];
+  questionImageUrl?: string;
   question: string;
   locale?: string;
   maxAttempts?: number;
