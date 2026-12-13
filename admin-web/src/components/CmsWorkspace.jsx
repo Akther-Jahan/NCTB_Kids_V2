@@ -5,6 +5,7 @@ import RevisionEditor from './RevisionEditor.jsx';
 import { adminService } from '../services/adminService.js';
 import { supabase } from '../lib/supabase.js';
 import './CmsWorkspace.css';
+import ManagerChapterModal from './ManagerChapterModal.jsx';
 import { ManagerCreation, ManagerPasswordGate } from './ManagerAccounts.jsx';
 
 const subjectName = id => ({bangla:'বাংলা',english:'English',math:'গণিত'})[id] || id;
@@ -13,6 +14,7 @@ function unwrap(result) { if(result.error) throw new Error(result.error.message)
 export default function CmsWorkspace({admin,onLogout}) {
   const isAdmin = admin.role === 'admin';
   const [editingChapter,setEditingChapter] = useState(null);
+  const [showChapterModal,setShowChapterModal] = useState(false);
   const [search,setSearch] = useState('');
   const [assignmentSearch,setAssignmentSearch] = useState('');
   const [filterManager,setFilterManager] = useState('');
@@ -85,6 +87,31 @@ export default function CmsWorkspace({admin,onLogout}) {
   {assignments.length===0?<p>No assignments yet.</p>:visibleAssignments.length===0?<p>No assignments match your filters.</p>:visibleAssignments.map(a=><div className="cms-line" key={`${a.user_id}/${a.chapter_id}`}><div><strong>{a.managerName}</strong><small>{a.chapterInfo?title(a.chapterInfo):a.chapter_id}</small></div><button className="ghost-btn danger-outline" disabled={busy} onClick={()=>remove(a)}>Remove</button></div>)}
   </section></>}
   {page==='reviews'&&isAdmin&&<AdminRevisionReview/>}
-  {page==='workspace'&&!isAdmin&&(editingChapter?<RevisionEditor key={editingChapter.id} chapter={editingChapter} onClose={()=>setEditingChapter(null)}/>:<section className="cms-panel"><h2>My assigned chapters</h2><p className="muted">Edit a separate draft. Published content stays unchanged.</p>{!chapters.length?<p>No chapters assigned.</p>:chapters.map(c=><div className="cms-line" key={c.id}><div><strong>{c.title_bn}</strong><small>Class {c.class_level} · {subjectName(c.subject_id)} · {c.activity_count} activities</small></div><div className="row-actions"><span className={`status ${c.status}`}>{c.status}</span><button className="ghost-btn" disabled={c.status==='archived'} onClick={()=>setEditingChapter(c)}>Open / Create draft</button></div></div>)}</section>)}
+{!isAdmin && page === 'workspace' && showChapterModal && (
+  <ManagerChapterModal
+    chapters={chapters}
+    onClose={() => setShowChapterModal(false)}
+    onCreated={newChapter => {
+      setShowChapterModal(false);
+      setChapters(current => [
+        ...current.filter(c => c.id !== newChapter.id),
+        newChapter
+      ]);
+      setNotice('Chapter created successfully.');
+      setEditingChapter(newChapter);
+    }}
+  />
+)}
+  {page==='workspace'&&!isAdmin&&(editingChapter?<RevisionEditor key={editingChapter.id} chapter={editingChapter} onClose={()=>{setEditingChapter(null);load();}}/>:<section className="cms-panel"><div className="manager-workspace-heading">
+  <h2>My assigned chapters</h2>
+  <button
+    type="button"
+    className="primary-btn"
+    disabled={loading || busy || !!error || !chapters.some(c => c.status !== 'archived')}
+    onClick={() => setShowChapterModal(true)}
+  >
+    + Add Chapter
+  </button>
+</div><p className="muted">Edit a separate draft. Published content stays unchanged.</p>{!chapters.length?<p>No chapters assigned.</p>:chapters.map(c=><div className="cms-line" key={c.id}><div><strong>{c.title_bn}</strong><small>Class {c.class_level} · {subjectName(c.subject_id)} · {c.activity_count} activities</small></div><div className="row-actions"><span className={`status ${c.status}`}>{c.status}</span><button className="ghost-btn" disabled={c.status==='archived'} onClick={()=>setEditingChapter(c)}>Open / Create draft</button></div></div>)}</section>)}
   </>}</main>}</div></div></ManagerPasswordGate>;
 }

@@ -7,3 +7,228 @@
 .revision-grid{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:24px;margin:20px 0}.revision-grid aside{display:flex;flex-direction:column;gap:8px;min-width:0}.revision-grid aside button{border:1px solid #d4dfe8;background:white;border-radius:8px;padding:12px;text-align:left;overflow-wrap:anywhere;color:#173247}.revision-grid aside button.revision-selected{background:#e2edf5;border-color:#3977b5}.revision-grid aside small{display:block;color:#526b7e}.revision-editor textarea{box-sizing:border-box;width:100%;display:block;border:1px solid #d4dfe8;border-radius:8px;padding:10px;font:inherit;color:#173247;background:white;resize:vertical}.revision-editor .revision-json{font-family:monospace;font-size:13px}.revision-grid .cms-form{min-width:0;max-width:none}@media(max-width:800px){.revision-grid{grid-template-columns:1fr}}
 
 .revision-visual{min-width:0;border:1px solid #d4dfe8;border-radius:10px;padding:12px;display:grid;gap:12px}.revision-visual legend{font-weight:700}.revision-media-preview{display:block;max-width:100%;max-height:180px;object-fit:contain;margin:8px 0}.revision-visual .builder-zone{min-width:0}.revision-visual .grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:650px){.revision-visual .grid-2{grid-template-columns:1fr}.revision-visual .span-2{grid-column:auto}}
+
+
+/* Content Manager Chapter Creation */
+
+.manager-workspace-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+
+.manager-workspace-heading h2 {
+  margin:0;
+}
+
+.manager-chapter-modal {
+  width:min(720px,95vw);
+  max-height:90vh;
+  overflow-y:auto;
+  box-sizing:border-box;
+}
+
+.manager-chapter-modal fieldset {
+  border:0;
+  padding:0;
+  margin:0;
+  display:grid;
+  gap:16px;
+  min-width:0;
+}
+
+.manager-chapter-fields {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:14px;
+}
+
+.manager-chapter-modal label {
+  display:grid;
+  gap:7px;
+  font-weight:600;
+  color:#173247;
+  min-width:0;
+}
+
+.manager-chapter-modal input,
+.manager-chapter-modal select,
+.manager-chapter-modal textarea {
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  padding:12px;
+  border:1px solid #d4dfe8;
+  border-radius:9px;
+  color:#173247;
+  background:#fff;
+  font:inherit;
+}
+
+.manager-chapter-modal textarea {
+  resize:vertical;
+}
+
+.manager-chapter-info {
+  background:#edf6ff;
+  color:#254f73;
+  border:1px solid #d4e5f4;
+  padding:14px;
+  border-radius:10px;
+  font-size:14px;
+}
+
+.manager-chapter-info p {
+  margin:6px 0 0;
+  line-height:1.5;
+}
+
+.manager-chapter-modal .modal-actions {
+  display:flex;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+@media(max-width:650px) {
+  .manager-chapter-fields {
+    grid-template-columns:1fr;
+  }
+
+  .manager-chapter-modal {
+    width:95vw;
+    padding:18px;
+  }
+}
+
+/* Chapter Cover Feature */
+
+.chapter-cover-panel {
+  border:1px solid #d4dfe8;
+  background:#f8fafc;
+  border-radius:12px;
+  padding:18px;
+  margin:18px 0;
+  display:grid;
+  gap:12px;
+}
+
+.chapter-cover-panel h3 {
+  margin:0;
+  color:#173247;
+}
+
+.chapter-cover-panel p {
+  margin:0;
+}
+
+.chapter-cover-panel fieldset {
+  border:0;
+  margin:0;
+  padding:0;
+  min-width:0;
+}
+
+.chapter-cover-panel .revision-media-preview {
+  max-width:100%;
+  max-height:220px;
+  object-fit:contain;
+  border-radius:10px;
+  background:white;
+  padding:6px;
+}
+
+.chapter-cover-panel .row-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+.cover-unsaved {
+  color:#92620d;
+  font-weight:600;
+}
+
+.manager-chapter-modal {
+  max-height:85vh;
+}
+
+.manager-chapter-modal fieldset {
+  gap:12px;
+}
+
+.manager-chapter-modal textarea {
+  min-height:54px;
+  height:65px;
+}
+
+.manager-chapter-modal .modal-actions {
+  position:sticky;
+  bottom:0;
+  background:#f8fafc;
+  padding:12px 0;
+  z-index:2;
+  border-top:1px solid #d4dfe8;
+}
+
+
+/* Admin Cover Comparison */
+
+.admin-cover-comparison {
+  border:1px solid #d4dfe8;
+  background:#f8fafc;
+  border-radius:12px;
+  padding:18px;
+  margin:18px 0;
+}
+
+.admin-cover-comparison h3 {
+  margin:0 0 10px;
+}
+
+.admin-cover-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:16px;
+  margin:16px 0;
+}
+
+.admin-cover-item {
+  background:#fff;
+  border:1px solid #e0e7ef;
+  border-radius:10px;
+  padding:12px;
+  min-width:0;
+}
+
+.admin-cover-item h4 {
+  margin:0 0 12px;
+  font-size:14px;
+}
+
+.admin-cover-item img {
+  display:block;
+  width:100%;
+  height:220px;
+  object-fit:contain;
+  border-radius:8px;
+}
+
+.admin-cover-empty {
+  min-height:180px;
+  display:grid;
+  place-items:center;
+  border:1px dashed #cbd5e1;
+  border-radius:8px;
+  color:#64748b;
+  background:#f8fafc;
+}
+
+@media(max-width:650px) {
+  .admin-cover-grid {
+    grid-template-columns:1fr;
+  }
+}

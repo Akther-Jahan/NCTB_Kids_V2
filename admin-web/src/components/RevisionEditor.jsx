@@ -1,7 +1,7 @@
 import RevisionQuizBuilder, {quizForm} from './RevisionQuizBuilder.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { PayloadFields, TYPES, template } from './ActivityBuilder.jsx';
-import { DraftMediaContext } from './FileUpload.jsx';
+import FileUpload, { DraftMediaContext } from './FileUpload.jsx';
 import ActivityPreview from './ActivityPreview.jsx';
 import { activityIssues } from '../services/contentValidation.js';
 import { supabase } from '../lib/supabase.js';
@@ -21,13 +21,17 @@ export default function RevisionEditor({chapter,onClose}) {
   const [requestBusy,setBusy]=useState(false), [mediaBusy,setMediaBusy]=useState(false), [error,setError]=useState(''), [notice,setNotice]=useState('');
   const [quizMode,setQuizMode]=useState(false), [qForm,setQForm]=useState(null), [qBaseline,setQBaseline]=useState(null);
   const [advanced,setAdvanced]=useState(false);
+  const [pendingCover,setPendingCover]=useState(undefined);
   const [newType,setNewType]=useState("flashcard");
   const lock=useRef(false), mounted=useRef(true);
   const mediaLock=useRef(false);
   const busy=requestBusy||mediaBusy;
   const mediaContext={revisionId:draft?.revision.id,beginUpload:()=>{if(lock.current||mediaLock.current||!editable(draft?.revision))return false;mediaLock.current=true;setMediaBusy(true);return true;},endUpload:()=>{mediaLock.current=false;if(mounted.current)setMediaBusy(false);}};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  const dirty=JSON.stringify(form)!==JSON.stringify(baseline)||JSON.stringify(qForm)!==JSON.stringify(qBaseline);
+  const contentDirty=JSON.stringify(form)!==JSON.stringify(baseline)||JSON.stringify(qForm)!==JSON.stringify(qBaseline);
+  const coverValue=pendingCover===undefined?(draft?.revision.cover_url??''):pendingCover;
+  const coverDirty=coverValue!==(draft?.revision.cover_url??'');
+  const dirty=contentDirty||coverDirty;
   function chooseQuiz(q){if(!allowDiscard())return;const f=quizForm(q,draft?.options??[]);setQForm(f);setQBaseline(f);}
   function closeQuiz(){if(!allowDiscard())return;setQuizMode(false);setQForm(null);setQBaseline(null);}
   async function saveQuiz(action){
@@ -46,13 +50,13 @@ export default function RevisionEditor({chapter,onClose}) {
       const id=draft?.revision.id??await rpc('create_chapter_revision',{p_chapter_id:chapter.id});
       const result=await rpc('get_chapter_revision',{p_revision_id:id});
       if(!result?.revision||!Array.isArray(result.activities))throw new Error('Invalid draft response');
-      if(mounted.current){setDraft(result);setQForm(null);setQBaseline(null);choose(result.activities.find(a=>a.id===selected)||result.activities[0]);}
+      if(mounted.current){setDraft(result);setPendingCover(undefined);setQForm(null);setQBaseline(null);choose(result.activities.find(a=>a.id===selected)||result.activities[0]);}
     }catch(e){if(mounted.current)setError(e.message);}
     finally{lock.current=false;if(mounted.current)setBusy(false);}
   }
   useEffect(()=>{load();},[chapter.id]);
   async function save(e){
-    e.preventDefault();if(mediaLock.current||lock.current||!selected||!editable(draft?.revision)||!dirty)return;
+    e.preventDefault();if(mediaLock.current||lock.current||!selected||!editable(draft?.revision)||!contentDirty)return;
     setError('');setNotice('');let payload;
     try{payload=JSON.parse(form.payload);if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Payload must be a JSON object.');if(new TextEncoder().encode(JSON.stringify(payload)).length>1048576)throw new Error('Payload exceeds 1 MiB.');}catch(e){setError(e.message);return;}
     lock.current=true;setBusy(true);
@@ -78,6 +82,51 @@ export default function RevisionEditor({chapter,onClose}) {
     }catch(e){if(mounted.current)setError(e.message);}
     finally{lock.current=false;if(mounted.current)setBusy(false);}
   }
+  async function saveCover() {
+    if (
+      lock.current ||
+      mediaLock.current ||
+      !coverDirty ||
+      !editable(draft?.revision) ||
+      chapter.status !== 'draft'
+    ) return;
+
+    lock.current=true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const result=await rpc('save_revision_cover',{
+        p_revision_id:draft.revision.id,
+        p_expected_version:draft.revision.version,
+        p_cover_url:coverValue.trim()||null
+      });
+
+      if(!result?.success || !Number.isInteger(result.version)){
+        throw new Error('Unexpected cover response. Reload draft.');
+      }
+
+      if(mounted.current){
+        setDraft(current=>({
+          ...current,
+          revision:{
+            ...current.revision,
+            cover_url:result.cover_url,
+            version:result.version
+          }
+        }));
+        setPendingCover(undefined);
+        setNotice('Chapter cover saved. Admin approval is required.');
+      }
+    } catch(e){
+      if(mounted.current)setError(e.message);
+    } finally {
+      lock.current=false;
+      if(mounted.current)setBusy(false);
+    }
+  }
+
   async function submitReview(){
     if(lock.current||mediaLock.current||dirty||!editable(draft?.revision))return;
     if(!window.confirm('Submit this saved draft for admin review? Editing will be locked.'))return;
@@ -94,6 +143,65 @@ export default function RevisionEditor({chapter,onClose}) {
     <h2>{chapter.title_bn}</h2><p className="muted">Changes are saved separately from live content. Admin can publish approved activities and new quiz questions.</p>
     {error&&<p className="error-box" role="alert">{error}</p>}{notice&&<p className="cms-notice" role="status">{notice}</p>}
     {!draft?<button className="primary-btn" disabled={busy} onClick={load}>{busy?'Opening…':'Open / Create draft'}</button>:<>
+      {chapter.status==='draft' && editable(draft.revision) && (
+        <section className="chapter-cover-panel">
+          <h3>Chapter Cover Image</h3>
+
+          <p className="muted">
+            Choose an image. It will be converted to WebP.
+            Save the cover before submitting for review.
+          </p>
+
+          <fieldset disabled={busy}>
+            <DraftMediaContext.Provider value={mediaContext}>
+              <FileUpload
+                label="Chapter cover"
+                value={coverValue}
+                onChange={setPendingCover}
+              />
+            </DraftMediaContext.Provider>
+          </fieldset>
+
+          <div className="row-actions">
+            <button
+              type="button"
+              className="ghost-btn"
+              disabled={busy||!coverValue}
+              onClick={()=>setPendingCover('')}
+            >
+              Remove cover
+            </button>
+
+            <button
+              type="button"
+              className="primary-btn"
+              disabled={busy||!coverDirty}
+              onClick={saveCover}
+            >
+              Save Cover
+            </button>
+          </div>
+
+          {coverDirty&&(
+            <small className="cover-unsaved">
+              Unsaved cover changes. Save before submitting.
+            </small>
+          )}
+        </section>
+      )}
+
+      {!(chapter.status==='draft' && editable(draft.revision)) && draft.revision.cover_url && (
+        <section className="chapter-cover-panel">
+          <h3>Chapter Cover Image</h3>
+          <img
+            className="revision-media-preview"
+            src={draft.revision.cover_url}
+            alt="Chapter cover"
+            referrerPolicy="no-referrer"
+          />
+        </section>
+      )}
+
       <button className="ghost-btn" disabled={busy} onClick={load}>Reload draft</button>
       {editable(draft.revision)&&<button className="primary-btn" disabled={busy||dirty||!draft.activities.length} onClick={submitReview}>Submit for review</button>}
       {dirty&&<p>Save changes before submitting.</p>}
@@ -111,7 +219,7 @@ export default function RevisionEditor({chapter,onClose}) {
       </fieldset>
       {parsed&&supported&&<ActivityPreview form={{activityType:active.activity_type,payload:parsed,titleBn:form.title_bn,instructionBn:form.instruction_bn,orderIndex:active.order_index}} chapterId={chapter.id}/>}
       {issues.length>0&&<div className="draft-note"><strong>Content checks (before publishing)</strong><ul>{issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
-      <button className="primary-btn" disabled={busy||!dirty||!editable(draft.revision)}>{busy?'Saving…':'Save draft'}</button>{dirty&&<small>Unsaved changes</small>}</form>:<p>No activities yet. Select an activity type and click Add activity.</p>}</div>}
+      <button className="primary-btn" disabled={busy||!contentDirty||!editable(draft.revision)}>{busy?'Saving…':'Save draft'}</button>{dirty&&<small>Unsaved changes</small>}</form>:<p>No activities yet. Select an activity type and click Add activity.</p>}</div>}
       <p className="muted">Quiz questions: {draft.questions?.length??0}. Save before submitting.</p>
     </>}
   </section>;
