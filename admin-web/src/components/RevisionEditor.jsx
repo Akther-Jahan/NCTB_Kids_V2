@@ -22,6 +22,7 @@ export default function RevisionEditor({chapter,onClose}) {
   const [quizMode,setQuizMode]=useState(false), [qForm,setQForm]=useState(null), [qBaseline,setQBaseline]=useState(null);
   const [advanced,setAdvanced]=useState(false);
   const [pendingCover,setPendingCover]=useState(undefined);
+  const [pendingMetadata,setPendingMetadata]=useState(null);
   const [newType,setNewType]=useState("flashcard");
   const lock=useRef(false), mounted=useRef(true);
   const mediaLock=useRef(false);
@@ -31,7 +32,11 @@ export default function RevisionEditor({chapter,onClose}) {
   const contentDirty=JSON.stringify(form)!==JSON.stringify(baseline)||JSON.stringify(qForm)!==JSON.stringify(qBaseline);
   const coverValue=pendingCover===undefined?(draft?.revision.cover_url??''):pendingCover;
   const coverDirty=coverValue!==(draft?.revision.cover_url??'');
-  const dirty=contentDirty||coverDirty;
+  const metadataFields=[['title_bn','Chapter name (Bangla)',200],['title_en','Chapter name (English)',200],['summary_bn','Summary (Bangla)',4000],['summary_en','Summary (English)',4000]];
+  const savedMetadata=Object.fromEntries(metadataFields.map(([k])=>[k,draft?.revision[k]??'']));
+  const metadata=pendingMetadata??savedMetadata;
+  const metadataDirty=JSON.stringify(metadata)!==JSON.stringify(savedMetadata);
+  const dirty=contentDirty||coverDirty||metadataDirty;
   function chooseQuiz(q){if(!allowDiscard())return;const f=quizForm(q,draft?.options??[]);setQForm(f);setQBaseline(f);}
   function closeQuiz(){if(!allowDiscard())return;setQuizMode(false);setQForm(null);setQBaseline(null);}
   async function saveQuiz(action){
@@ -50,7 +55,7 @@ export default function RevisionEditor({chapter,onClose}) {
       const id=draft?.revision.id??await rpc('create_chapter_revision',{p_chapter_id:chapter.id});
       const result=await rpc('get_chapter_revision',{p_revision_id:id});
       if(!result?.revision||!Array.isArray(result.activities))throw new Error('Invalid draft response');
-      if(mounted.current){setDraft(result);setPendingCover(undefined);setQForm(null);setQBaseline(null);choose(result.activities.find(a=>a.id===selected)||result.activities[0]);}
+      if(mounted.current){setDraft(result);setPendingMetadata(null);setPendingCover(undefined);setQForm(null);setQBaseline(null);choose(result.activities.find(a=>a.id===selected)||result.activities[0]);}
     }catch(e){if(mounted.current)setError(e.message);}
     finally{lock.current=false;if(mounted.current)setBusy(false);}
   }
@@ -69,7 +74,7 @@ export default function RevisionEditor({chapter,onClose}) {
   }
   async function manage(action){
     if(mediaLock.current||lock.current||!editable(draft?.revision)||!allowDiscard())return;
-    if(action==='remove'&&!window.confirm('Remove this new draft activity?'))return;
+    if(action==='remove'&&!window.confirm('Remove this activity? Existing content is archived only after admin publishing. New activities are deleted from the draft.'))return;
     lock.current=true;setBusy(true);setError('');setNotice('');
     try{
       const args={p_revision_id:draft.revision.id,p_expected_version:draft.revision.version,p_action:action};
@@ -127,6 +132,17 @@ export default function RevisionEditor({chapter,onClose}) {
     }
   }
 
+  async function saveMetadata(e){
+    e.preventDefault();
+    if(lock.current||mediaLock.current||!metadataDirty||!editable(draft?.revision))return;
+    if(!metadata.title_bn.trim()){setError('Bangla chapter name is required.');return;}
+    lock.current=true;setBusy(true);setError('');setNotice('');
+    try{
+      const result=await rpc('save_revision_metadata',{p_revision_id:draft.revision.id,p_expected_version:draft.revision.version,...Object.fromEntries(metadataFields.map(([k])=>['p_'+k,metadata[k].trim()||null]))});
+      if(!result?.success||!Number.isInteger(result.version))throw new Error('Unexpected response. Reload draft.');
+      if(mounted.current){setDraft(d=>({...d,revision:{...d.revision,...Object.fromEntries(metadataFields.map(([k])=>[k,result[k]])),version:result.version}}));setPendingMetadata(null);setNotice('Chapter information saved. Admin approval is required.');}
+    }catch(e){if(mounted.current)setError(e.message);}finally{lock.current=false;if(mounted.current)setBusy(false);}
+  }
   async function submitReview(){
     if(lock.current||mediaLock.current||dirty||!editable(draft?.revision))return;
     if(!window.confirm('Submit this saved draft for admin review? Editing will be locked.'))return;
@@ -140,9 +156,18 @@ export default function RevisionEditor({chapter,onClose}) {
   const issues=parsed&&active?activityIssues(active.activity_type,parsed,form.title_bn,active.order_index):[];
   return <section className="cms-panel revision-editor">
     <div className="cms-line"><button className="ghost-btn" disabled={busy} onClick={()=>{if(allowDiscard())onClose();}}>← My Workspace</button><span>{draft?`${draft.revision.status} · Version ${draft.revision.version}`:'Draft editor'}</span></div>
-    <h2>{chapter.title_bn}</h2><p className="muted">Changes are saved separately from live content. Admin can publish approved activities and new quiz questions.</p>
+    <h2>{draft?.revision.title_bn??chapter.title_bn}</h2><p className="muted">Changes are saved separately from live content. Admin can publish approved activities and new quiz questions.</p>
     {error&&<p className="error-box" role="alert">{error}</p>}{notice&&<p className="cms-notice" role="status">{notice}</p>}
     {!draft?<button className="primary-btn" disabled={busy} onClick={load}>{busy?'Opening…':'Open / Create draft'}</button>:<>
+      <section className="chapter-cover-panel">
+        <h3>Chapter Information</h3>
+        <p className="muted">Class, subject and chapter number stay unchanged. Admin approval is required.</p>
+        <form className="cms-form" onSubmit={saveMetadata}>
+          {metadataFields.map(([k,label,max])=><label key={k}>{label}{k==='title_bn'?' *':''}{k.startsWith('summary')?<textarea rows={3} maxLength={max} disabled={busy||!editable(draft.revision)} value={metadata[k]} onChange={e=>setPendingMetadata({...metadata,[k]:e.target.value})}/>:<input required={k==='title_bn'} maxLength={max} disabled={busy||!editable(draft.revision)} value={metadata[k]} onChange={e=>setPendingMetadata({...metadata,[k]:e.target.value})}/>}</label>)}
+          {editable(draft.revision)&&<div className="row-actions"><button type="submit" className="primary-btn" disabled={busy||!metadataDirty}>Save Chapter Information</button><button type="button" className="ghost-btn" disabled={busy||!metadataDirty} onClick={()=>setPendingMetadata(null)}>Discard name changes</button></div>}
+        </form>
+        {metadataDirty&&<small className="cover-unsaved">Save chapter information before submitting.</small>}
+      </section>
       {chapter.status==='draft' && editable(draft.revision) && (
         <section className="chapter-cover-panel">
           <h3>Chapter Cover Image</h3>
@@ -209,9 +234,9 @@ export default function RevisionEditor({chapter,onClose}) {
       <button type="button" className="primary-btn" disabled={busy||dirty||quizMode} onClick={()=>setQuizMode(true)}>Quiz Builder ({draft.questions?.length??0})</button>
       {quizMode?<RevisionQuizBuilder draft={draft} form={qForm} setForm={setQForm} choose={chooseQuiz} busy={busy} canEdit={editable(draft.revision)} mediaContext={mediaContext} onSave={()=>saveQuiz('save')} onRemove={()=>saveQuiz('remove')} onClose={closeQuiz}/>:<div className="revision-grid"><aside><h3>Activities ({draft.activities.length})</h3>
       {editable(draft.revision)&&<div className="cms-form"><label>New activity type<select disabled={busy} value={newType} onChange={e=>setNewType(e.target.value)}>{TYPES.filter(([id])=>id!=='multiple_choice').map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><button type="button" className="primary-btn" disabled={busy} onClick={()=>manage('add')}>+ Add activity</button></div>}
-      {draft.activities.map(a=><button type="button" key={a.id} disabled={busy} aria-pressed={selected===a.id} className={selected===a.id?'revision-selected':''} onClick={()=>{if(selected!==a.id&&allowDiscard()){choose(a);setError('');setNotice('');}}}>{a.order_index}. {a.title_bn||a.title_en||a.activity_type}<small>{a.activity_type}</small></button>)}</aside>
-      {active&&form?<form className="cms-form" onSubmit={save}><h3>Edit activity</h3>{editable(draft.revision)&&<div className="cms-line"><button type="button" className="ghost-btn" disabled={busy||draft.activities[0]?.id===selected} onClick={()=>manage('up')}>↑ Move up</button><button type="button" className="ghost-btn" disabled={busy||draft.activities.at(-1)?.id===selected} onClick={()=>manage('down')}>↓ Move down</button>{!active.original_activity_id&&<button type="button" className="ghost-btn" disabled={busy} onClick={()=>manage('remove')}>Remove new activity</button>}</div>}<p className="muted">Type: {active.activity_type}</p>{fields.map(([k,label])=><label key={k}>{label}<textarea rows={k.startsWith('instruction')?3:2} disabled={busy||!editable(draft.revision)} value={form[k]} onChange={e=>setForm(f=>({...f,[k]:e.target.value}))}/></label>)}
-      <fieldset className="revision-visual" disabled={busy||!editable(draft.revision)}>
+      {draft.activities.map(a=><button type="button" key={a.id} disabled={busy} aria-pressed={selected===a.id} className={selected===a.id?'revision-selected':''} onClick={()=>{if(selected!==a.id&&allowDiscard()){choose(a);setError('');setNotice('');}}}>{a.order_index}. {a.title_bn||a.title_en||a.activity_type}<small>{a.activity_type}{a.status==='archived'?' - Archived / pending removal':''}</small></button>)}</aside>
+      {active&&form?<form className="cms-form" onSubmit={save}><h3>Edit activity</h3>{editable(draft.revision)&&<div className="cms-line"><button type="button" className="ghost-btn" disabled={busy||draft.activities[0]?.id===selected} onClick={()=>manage('up')}>↑ Move up</button><button type="button" className="ghost-btn" disabled={busy||draft.activities.at(-1)?.id===selected} onClick={()=>manage('down')}>↓ Move down</button>{active.status==='archived'?<button type="button" className="ghost-btn" disabled={busy} onClick={()=>manage('undo_remove')}>Undo Remove</button>:<button type="button" className="ghost-btn danger-outline" disabled={busy} onClick={()=>manage('remove')}>Remove Activity</button>}</div>}<p className="muted">Type: {active.activity_type}</p>{fields.map(([k,label])=><label key={k}>{label}<textarea rows={k.startsWith('instruction')?3:2} disabled={busy||!editable(draft.revision)||active.status==='archived'} value={form[k]} onChange={e=>setForm(f=>({...f,[k]:e.target.value}))}/></label>)}
+      <fieldset className="revision-visual" disabled={busy||!editable(draft.revision)||active.status==='archived'}>
         <legend>Activity content</legend>
         {active.activity_type==='multiple_choice'?<p>Quiz editing is not enabled yet.</p>:supported&&parsed?<DraftMediaContext.Provider value={mediaContext}><div className="builder-zone"><PayloadFields key={active.id} type={active.activity_type} payload={parsed} subjectId={chapter.subject_id} onChange={payload=>setForm(f=>({...f,payload:JSON.stringify(payload,null,2)}))}/></div></DraftMediaContext.Provider>:<p>Visual editing is unavailable for this payload. Use advanced editing only if needed.</p>}
         <button type="button" className="ghost-btn" onClick={()=>setAdvanced(v=>!v)}>{advanced?'Hide advanced JSON':'Advanced JSON'}</button>
@@ -219,7 +244,7 @@ export default function RevisionEditor({chapter,onClose}) {
       </fieldset>
       {parsed&&supported&&<ActivityPreview form={{activityType:active.activity_type,payload:parsed,titleBn:form.title_bn,instructionBn:form.instruction_bn,orderIndex:active.order_index}} chapterId={chapter.id}/>}
       {issues.length>0&&<div className="draft-note"><strong>Content checks (before publishing)</strong><ul>{issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
-      <button className="primary-btn" disabled={busy||!contentDirty||!editable(draft.revision)}>{busy?'Saving…':'Save draft'}</button>{dirty&&<small>Unsaved changes</small>}</form>:<p>No activities yet. Select an activity type and click Add activity.</p>}</div>}
+      <button className="primary-btn" disabled={busy||!contentDirty||!editable(draft.revision)||active.status==='archived'}>{busy?'Saving…':'Save draft'}</button>{dirty&&<small>Unsaved changes</small>}</form>:<p>No activities yet. Select an activity type and click Add activity.</p>}</div>}
       <p className="muted">Quiz questions: {draft.questions?.length??0}. Save before submitting.</p>
     </>}
   </section>;
